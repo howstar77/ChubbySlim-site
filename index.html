@@ -3957,7 +3957,7 @@
       function renderFallbackList(shows) {
         if (!listEl) return;
         if (!shows.length) {
-          listEl.innerHTML = '<div class="card">No shows found in <code>shows.ics</code>.</div>';
+          listEl.innerHTML = '<div class="card">No shows found in <code>./shows.ics</code>.</div>';
           return;
         }
         listEl.innerHTML = shows.map((s) => `
@@ -4016,7 +4016,7 @@
 
           if (statusEl) {
             statusEl.className = 'status ok';
-            statusEl.textContent = `Loaded ${parsed.length} show(s) from shows.ics`;
+            statusEl.textContent = `Loaded ${parsed.length} show(s) from ./shows.ics`;
           }
         } catch (err) {
           const msg = err && err.message ? err.message : String(err);
