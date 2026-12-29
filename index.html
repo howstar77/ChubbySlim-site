@@ -2376,7 +2376,7 @@
       async function syncNextGigFromPublicGoogleCalendar(embedUrl) {
         const calId = decodeCalendarIdFromEmbedUrl(embedUrl);
         if (!calId) return;
-        const icsUrl = 'https://calendar.google.com/calendar/ical/' + encodeURIComponent(calId) + '/public/basic.ics';
+        const icsUrl = './shows.ics' + encodeURIComponent(calId) + '/public/basic.ics';
         try {
           const res = await fetch(icsUrl);
           if (!res.ok) return;
