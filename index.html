@@ -342,7 +342,36 @@
           }
           const session = await buildAuthSession(firebaseUser);
           notify('auth', session);
+          if (session && session.role === 'admin' && !session.disabled) {
+            attachAdminListenersOnce();
+          }
         });
+
+        let adminListenersAttached = false;
+        function attachAdminListenersOnce() {
+          if (adminListenersAttached || !db) return;
+          adminListenersAttached = true;
+
+          onSnapshot(
+            usersCollectionRef(),
+            function (snap) {
+              const list = [];
+              snap.forEach(function (d) { list.push(d.data()); });
+              notify('users', list);
+            },
+            function (err) { console.warn('Users snapshot error:', err); }
+          );
+
+          onSnapshot(
+            bookingsCollectionRef(),
+            function (snap) {
+              const list = [];
+              snap.forEach(function (d) { list.push(d.data()); });
+              notify('bookings', list);
+            },
+            function (err) { console.warn('Bookings snapshot error:', err); }
+          );
+        }
 
         try {
           if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
@@ -378,16 +407,6 @@
         );
 
         onSnapshot(
-          usersCollectionRef(),
-          function (snap) {
-            const list = [];
-            snap.forEach(function (d) { list.push(d.data()); });
-            notify('users', list);
-          },
-          function (err) { console.warn('Users snapshot error:', err); }
-        );
-
-        onSnapshot(
           videosCollectionRef(),
           function (snap) {
             const list = [];
@@ -405,16 +424,6 @@
             }
           },
           function (err) { console.warn('Settings snapshot error:', err); }
-        );
-
-        onSnapshot(
-          bookingsCollectionRef(),
-          function (snap) {
-            const list = [];
-            snap.forEach(function (d) { list.push(d.data()); });
-            notify('bookings', list);
-          },
-          function (err) { console.warn('Bookings snapshot error:', err); }
         );
       } catch (err) {
         console.warn('Cloud initialization unavailable in offline/local mode:', err);
@@ -2788,6 +2797,13 @@
           window.location.reload();
         });
       }
+      if (topAuthBtn) {
+        topAuthBtn.addEventListener('click', function () {
+          if (!topAuthDrawer) return;
+          if (topAuthDrawer.classList.contains('hidden')) openAuthDrawer();
+          else topAuthDrawer.classList.add('hidden');
+        });
+      }
 
       if (mobileTopAuthBtn) {
         mobileTopAuthBtn.addEventListener('click', function () {
@@ -2847,7 +2863,14 @@
             showTopFeedback('Signed in as ' + session.username + ' (' + session.role.toUpperCase() + ').', false);
             syncRoleUI();
           } catch (err) {
-            showTopFeedback(err && err.message ? err.message : 'Sign-in failed.', true);
+            const code = err && err.code ? err.code : '';
+            const friendly =
+              code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found'
+                ? 'Invalid email or password.'
+                : code === 'auth/too-many-requests'
+                  ? 'Too many attempts. Wait a moment or click Reset Password.'
+                  : (err && err.message ? err.message : 'Sign-in failed.');
+            showTopFeedback(friendly, true);
           }
         });
       }
