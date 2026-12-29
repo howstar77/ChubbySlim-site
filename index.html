@@ -11,17 +11,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
-  <script>
-  window.CHUBBY_FIREBASE_CONFIG = {
-    apiKey: "AIzaSyCICJEYdOi9bUAKbaa5BaGkKwoloT6jYgU",
-    authDomain: "chubbyslim-6c57d.firebaseapp.com",
-    projectId: "chubbyslim-6c57d",
-    storageBucket: "chubbyslim-6c57d.firebasestorage.app",
-    messagingSenderId: "914009047697",
-    appId: "1:914009047697:web:d0bef2b362fd19bc27f530",
-    measurementId: "G-ZQ186D2RLS"
-  };
-</script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
@@ -306,8 +295,18 @@
 
     async function initCloud() {
       try {
-        if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
-        const firebaseConfig = JSON.parse(__firebase_config);
+        let rawConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
+          ? __firebase_config
+          : (window.CHUBBY_FIREBASE_CONFIG || '');
+
+        if (!rawConfig && window.localStorage) {
+          rawConfig = window.localStorage.getItem('chubbyslim_firebase_config_v1') || '';
+        }
+
+        if (!rawConfig) return;
+        const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+        if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) return;
+
         const app = initializeApp(firebaseConfig);
         auth = getAuth(app);
         db = getFirestore(app);
@@ -660,6 +659,50 @@
               Close
             </button>
           </form>
+        </div>
+
+        <!-- Firebase Config Setup Helper (Shown when Auth config is missing) -->
+        <div id="firebaseConfigHelper" class="mt-3 rounded-xl bg-surface/90 border border-amberlight/35 p-3.5 space-y-2.5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-amberlight">Firebase Config Setup</span>
+              <p id="firebaseConfigStatusText" class="text-xs text-bone/80">
+                Checking Firebase configuration…
+              </p>
+            </div>
+            <button
+              id="toggleFirebaseConfigBoxBtn"
+              type="button"
+              class="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-charcoal border border-bone/15 text-xs font-bold text-goldwarm hover:border-amberlight"
+            >
+              Paste / Edit JSON
+            </button>
+          </div>
+          <div id="firebaseConfigEditor" class="hidden space-y-2">
+            <label for="firebaseConfigJsonInput" class="sr-only">Firebase Web Config JSON</label>
+            <textarea
+              id="firebaseConfigJsonInput"
+              rows="3"
+              placeholder='{"apiKey":"AIza...","authDomain":"your-project.firebaseapp.com","projectId":"your-project-id","appId":"1:..."}'
+              class="w-full px-3 py-2 rounded-lg bg-charcoal border border-bone/15 text-xs font-mono text-bone focus:outline-none focus:border-amberlight"
+            ></textarea>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                id="saveFirebaseConfigBtn"
+                type="button"
+                class="px-3.5 py-1.5 rounded-lg bg-amberlight text-stage text-xs font-bold hover:bg-goldwarm"
+              >
+                Save &amp; Reload
+              </button>
+              <button
+                id="clearFirebaseConfigBtn"
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-charcoal border border-bone/15 text-xs font-semibold text-muted hover:text-rose-300"
+              >
+                Clear Saved Config
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- Mandatory First-Login Password Change Prompt -->
@@ -2637,14 +2680,81 @@
         if (!topAuthDrawer) return;
         topAuthDrawer.classList.remove('hidden');
         clearTopFeedback();
+        refreshFirebaseConfigHelper();
         if (!currentUser && !pendingFirstLoginUserId && loginUsernameInput) loginUsernameInput.focus();
       }
 
-      if (topAuthBtn) {
-        topAuthBtn.addEventListener('click', function () {
-          if (!topAuthDrawer) return;
-          if (topAuthDrawer.classList.contains('hidden')) openAuthDrawer();
-          else topAuthDrawer.classList.add('hidden');
+      function refreshFirebaseConfigHelper() {
+        const helperEl = document.getElementById('firebaseConfigHelper');
+        const statusEl = document.getElementById('firebaseConfigStatusText');
+        const inputEl = document.getElementById('firebaseConfigJsonInput');
+        if (!helperEl || !statusEl) return;
+
+        const isReady = Boolean(window.ChubbyCloud && window.ChubbyCloud.isAuthReady());
+        let savedJson = '';
+        try {
+          if (window.localStorage) {
+            savedJson = window.localStorage.getItem('chubbyslim_firebase_config_v1') || '';
+          }
+        } catch (err) { /* ignore */ }
+
+        if (inputEl && savedJson && !inputEl.value) {
+          inputEl.value = savedJson;
+        }
+
+        if (isReady) {
+          statusEl.textContent = 'Firebase Auth is connected and ready.';
+          statusEl.className = 'text-xs text-emerald-300';
+        } else {
+          statusEl.textContent = 'Missing Firebase config (__firebase_config or window.CHUBBY_FIREBASE_CONFIG). Paste your Firebase web JSON to enable real sign-in.';
+          statusEl.className = 'text-xs text-amberlight';
+        }
+      }
+
+      const toggleFirebaseConfigBoxBtn = document.getElementById('toggleFirebaseConfigBoxBtn');
+      const firebaseConfigEditor = document.getElementById('firebaseConfigEditor');
+      const saveFirebaseConfigBtn = document.getElementById('saveFirebaseConfigBtn');
+      const clearFirebaseConfigBtn = document.getElementById('clearFirebaseConfigBtn');
+
+      if (toggleFirebaseConfigBoxBtn && firebaseConfigEditor) {
+        toggleFirebaseConfigBoxBtn.addEventListener('click', function () {
+          refreshFirebaseConfigHelper();
+          firebaseConfigEditor.classList.toggle('hidden');
+        });
+      }
+
+      if (saveFirebaseConfigBtn) {
+        saveFirebaseConfigBtn.addEventListener('click', function () {
+          const inputEl = document.getElementById('firebaseConfigJsonInput');
+          const raw = inputEl ? inputEl.value.trim() : '';
+          if (!raw) {
+            showTopFeedback('Paste a valid Firebase config JSON object first.', true);
+            return;
+          }
+          try {
+            const parsed = JSON.parse(raw);
+            if (!parsed || !parsed.apiKey || !parsed.projectId) {
+              showTopFeedback('Firebase config JSON must include apiKey and projectId.', true);
+              return;
+            }
+            window.localStorage.setItem('chubbyslim_firebase_config_v1', JSON.stringify(parsed));
+            showTopFeedback('Saved Firebase config. Reloading…', false);
+            window.location.reload();
+          } catch (err) {
+            showTopFeedback('Invalid JSON: ' + (err && err.message ? err.message : 'parse error'), true);
+          }
+        });
+      }
+
+      if (clearFirebaseConfigBtn) {
+        clearFirebaseConfigBtn.addEventListener('click', function () {
+          try {
+            window.localStorage.removeItem('chubbyslim_firebase_config_v1');
+          } catch (err) { /* ignore */ }
+          const inputEl = document.getElementById('firebaseConfigJsonInput');
+          if (inputEl) inputEl.value = '';
+          showTopFeedback('Cleared saved Firebase config. Reloading…', false);
+          window.location.reload();
         });
       }
 
