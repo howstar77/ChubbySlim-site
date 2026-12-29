@@ -305,7 +305,18 @@
 
         if (!rawConfig) return;
         const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
-        if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId) return;
+        const apiKey = String((firebaseConfig && firebaseConfig.apiKey) || '').trim();
+        const projectId = String((firebaseConfig && firebaseConfig.projectId) || '').trim();
+        const isPlaceholder =
+          !apiKey ||
+          !projectId ||
+          /^YOUR_|^REPLACE_|^CHANGE_ME|EXAMPLE|DUMMY|TEST_API_KEY/i.test(apiKey) ||
+          /^YOUR_|^REPLACE_|^CHANGE_ME|EXAMPLE|DUMMY|demo-/i.test(projectId);
+
+        if (isPlaceholder) {
+          console.info('Firebase config is missing or still using placeholder values; running in offline/local mode.');
+          return;
+        }
 
         const app = initializeApp(firebaseConfig);
         auth = getAuth(app);
