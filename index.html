@@ -3863,136 +3863,12 @@
       }
     })();
   </script>
-<script>
-  (function () {
-    const ICS_FILE_URL = './shows.ics';
-
-    // Unfold RFC 5545 folded lines (CRLF/LF followed by space or tab)
-    function unfoldIcs(text) {
-      return String(text || '')
-        .replace(/\r\n[ \t]/g, '')
-        .replace(/\n[ \t]/g, '')
-        .split(/\r?\n/);
-    }
-
-    // Unescape common ICS text escapes
-    function unescapeIcs(val) {
-      return String(val || '')
-        .replace(/\\n/gi, ' ')
-        .replace(/\\,/g, ',')
-        .replace(/\\;/g, ';')
-        .replace(/\\\\/g, '\\')
-        .trim();
-    }
-
-    // Parse DTSTART values like 20260501T200000Z or 20260501
-    function parseIcsDate(raw) {
-      const clean = String(raw || '').trim();
-      const m = clean.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
-      if (!m) return { dateObj: null, dateLabel: clean, timeLabel: 'TBA', isoDate: '' };
-
-      const y = Number(m[1]);
-      const mo = Number(m[2]) - 1;
-      const d = Number(m[3]);
-      const hasTime = m[4] !== undefined;
-      const h = hasTime ? Number(m[4]) : 0;
-      const mi = hasTime ? Number(m[5]) : 0;
-      const s = hasTime && m[6] ? Number(m[6]) : 0;
-      const isUtc = Boolean(m[7]);
-
-      const dt = isUtc ? new Date(Date.UTC(y, mo, d, h, mi, s)) : new Date(y, mo, d, h, mi, s);
-      const isoDate =
-        String(y).padStart(4, '0') + '-' +
-        String(mo + 1).padStart(2, '0') + '-' +
-        String(d).padStart(2, '0');
-
-      return {
-        dateObj: dt,
-        dateLabel: dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
-        timeLabel: hasTime ? dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'All Day',
-        isoDate
-      };
-    }
-
-    function parseEvents(icsText) {
-      const lines = unfoldIcs(icsText);
-      const events = [];
-      let cur = null;
-
-      for (const line of lines) {
-        if (line === 'BEGIN:VEVENT') { cur = {}; continue; }
-        if (line === 'END:VEVENT') {
-          if (cur && cur.SUMMARY) events.push(cur);
-          cur = null;
-          continue;
-        }
-        if (!cur) continue;
-        const idx = line.indexOf(':');
-        if (idx === -1) continue;
-        const prop = line.slice(0, idx).split(';')[0].toUpperCase();
-        cur[prop] = line.slice(idx + 1);
-      }
-
-      const today = new Date();
-      const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-
-      return events.map((ev, i) => {
-        const start = parseIcsDate(ev.DTSTART);
-        return {
-          id: unescapeIcs(ev.UID) || ('ics-' + (start.isoDate || i) + '-' + i),
-          title: unescapeIcs(ev.SUMMARY),
-          date: start.dateLabel,
-          isoDate: start.isoDate,
-          time: start.timeLabel,
-          venue: unescapeIcs(ev.LOCATION) || 'Columbus, OH',
-          address: unescapeIcs(ev.LOCATION) || 'Columbus, OH',
-          notes: unescapeIcs(ev.DESCRIPTION) || 'Imported from shows.ics',
-          status: start.dateObj && start.dateObj < startOfToday ? 'recent' : 'upcoming',
-          fbEventUrl: ev.URL ? unescapeIcs(ev.URL) : '',
-          source: 'ics'
-        };
-      });
-    }
-
-    async function loadLocalShowsIcs() {
-      try {
-        const res = await fetch(ICS_FILE_URL + '?t=' + Date.now(), { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const text = await res.text();
-        if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('Not a valid VCALENDAR file');
-
-        const parsed = parseEvents(text);
-        if (!parsed.length) return;
-
-        // If the page already uses showsData / saveLocalShows / renderShowsList, update them cleanly
-        if (Array.isArray(window.showsData)) {
-          window.showsData.length = 0;
-          parsed.forEach((s) => window.showsData.push(s));
-        }
-        if (typeof window.saveLocalShows === 'function') {
-          window.saveLocalShows(parsed);
-        }
-        if (typeof window.renderShowsList === 'function') {
-          window.renderShowsList();
-        }
-      } catch (err) {
-        console.warn('Local shows.ics loader skipped:', err && err.message ? err.message : err);
-      }
-    }
-
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', loadLocalShowsIcs);
-    } else {
-      loadLocalShowsIcs();
-    }
-  })();
-</script>
   <script>
     (function () {
       const ICS_FILE_URL = './shows.ics';
-      const statusEl = document.getElementById('statusBadge');
+      const statusEl = document.getElementById('statusBadge') || document.getElementById('icsFeedStatus');
       const listEl = document.getElementById('showsList');
-      const reloadBtn = document.getElementById('reloadBtn');
+      const reloadBtn = document.getElementById('reloadBtn') || document.getElementById('reloadIcsBtn');
 
       function unfoldIcs(text) {
         return String(text || '')
@@ -4096,8 +3972,10 @@
       }
 
       async function loadLocalShowsIcs() {
-        statusEl.className = 'status';
-        statusEl.textContent = 'Loading ./shows.ics…';
+        if (statusEl) {
+          statusEl.className = 'status';
+          statusEl.textContent = 'Loading ./shows.ics…';
+        }
         try {
           const res = await fetch(ICS_FILE_URL + '?t=' + Date.now(), { cache: 'no-store' });
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -4136,17 +4014,23 @@
             }, 250);
           }
 
-          statusEl.className = 'status ok';
-          statusEl.textContent = `Loaded ${parsed.length} show(s) from shows.ics`;
+          if (statusEl) {
+            statusEl.className = 'status ok';
+            statusEl.textContent = `Loaded ${parsed.length} show(s) from shows.ics`;
+          }
         } catch (err) {
           const msg = err && err.message ? err.message : String(err);
-          statusEl.className = 'status warn';
-          statusEl.textContent = `Could not load ./shows.ics (${msg})`;
+          if (statusEl) {
+            statusEl.className = 'status warn';
+            statusEl.textContent = `Could not load ./shows.ics (${msg})`;
+          }
           renderFallbackList([]);
         }
       }
 
-      reloadBtn.addEventListener('click', loadLocalShowsIcs);
+      if (reloadBtn) {
+        reloadBtn.addEventListener('click', loadLocalShowsIcs);
+      }
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', loadLocalShowsIcs);
       } else {
