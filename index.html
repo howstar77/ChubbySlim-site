@@ -344,10 +344,19 @@
           notify('auth', session);
         });
 
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
+        try {
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+        } catch (authErr) {
+          const code = authErr && authErr.code ? authErr.code : '';
+          if (code === 'auth/admin-restricted-operation' || code === 'auth/operation-not-allowed') {
+            console.info('Anonymous sign-in disabled in Firebase project; continuing with public Firestore reads and Email/Password admin sign-in.');
+          } else {
+            console.warn('Initial Firebase auth skipped:', authErr);
+          }
         }
 
         currentUserId = auth.currentUser ? auth.currentUser.uid : null;
