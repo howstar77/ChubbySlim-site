@@ -13,7 +13,17 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getAuth,
+      signInAnonymously,
+      signInWithCustomToken,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      sendPasswordResetEmail,
+      signOut as firebaseSignOut,
+      onAuthStateChanged,
+      getIdTokenResult
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { getFirestore, doc, getDoc, setDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
@@ -21,13 +31,15 @@
     let auth = null;
     let currentUserId = null;
     let cloudReady = false;
+    let authReady = false;
 
     const listeners = {
       shows: [],
       users: [],
       videos: [],
       bookings: [],
-      settings: []
+      settings: [],
+      auth: []
     };
 
     function notify(type, payload) {
@@ -75,6 +87,59 @@
     window.ChubbyCloud = {
       isReady: function () {
         return Boolean(cloudReady && currentUserId && db);
+      },
+      isAuthReady: function () {
+        return Boolean(authReady && auth);
+      },
+      onAuthChange: function (fn) {
+        listeners.auth.push(fn);
+      },
+      signInAdmin: async function (email, password) {
+        if (!auth) {
+          throw new Error('Firebase Auth is not configured in this environment.');
+        }
+        const cred = await signInWithEmailAndPassword(auth, email, password);
+        return await buildAuthSession(cred.user);
+      },
+      signOutAdmin: async function () {
+        if (!auth) return;
+        await firebaseSignOut(auth);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      },
+      sendResetEmail: async function (email) {
+        if (!auth) {
+          throw new Error('Firebase Auth is not configured in this environment.');
+        }
+        await sendPasswordResetEmail(auth, email);
+      },
+      provisionMemberProfile: async function (email, temporaryPassword, role, username) {
+        if (!auth || !db) {
+          throw new Error('Firebase Auth/Firestore is not ready.');
+        }
+        // Note: In production, create users via Firebase Admin SDK / Cloud Function so admin session isn't replaced.
+        const secondaryApp = initializeApp(auth.app.options, 'provision-' + Date.now());
+        const secondaryAuth = getAuth(secondaryApp);
+        const cred = await createUserWithEmailAndPassword(secondaryAuth, email, temporaryPassword);
+        const uid = cred.user.uid;
+        await firebaseSignOut(secondaryAuth);
+
+        const profile = {
+          id: uid,
+          uid: uid,
+          email: email,
+          username: username || email.split('@')[0],
+          role: role === 'admin' ? 'admin' : 'user',
+          disabled: false,
+          mustChangePassword: false,
+          isPrimaryAdmin: false,
+          updatedAt: new Date().toISOString()
+        };
+        await setDoc(userDocRef(uid), profile);
+        return profile;
       },
       onShowsChange: function (fn) {
         listeners.shows.push(fn);
@@ -185,6 +250,49 @@
       }
     };
 
+    async function buildAuthSession(firebaseUser) {
+      if (!firebaseUser || firebaseUser.isAnonymous) {
+        return null;
+      }
+      let role = 'user';
+      let disabled = false;
+      try {
+        const tokenResult = await getIdTokenResult(firebaseUser, true);
+        if (tokenResult && tokenResult.claims) {
+          if (tokenResult.claims.admin === true || tokenResult.claims.role === 'admin') {
+            role = 'admin';
+          } else if (tokenResult.claims.role === 'editor' || tokenResult.claims.role === 'user') {
+            role = 'user';
+          }
+        }
+      } catch (err) {
+        console.warn('Could not read custom claims:', err);
+      }
+
+      if (db) {
+        try {
+          const snap = await getDoc(userDocRef(firebaseUser.uid));
+          if (snap.exists()) {
+            const data = snap.data() || {};
+            if (data.role === 'admin' || data.role === 'user') role = data.role;
+            disabled = Boolean(data.disabled);
+          }
+        } catch (err) {
+          console.warn('Could not read user role profile:', err);
+        }
+      }
+
+      return {
+        id: firebaseUser.uid,
+        uid: firebaseUser.uid,
+        email: firebaseUser.email || '',
+        username: firebaseUser.displayName || (firebaseUser.email ? firebaseUser.email.split('@')[0] : 'Member'),
+        role: role,
+        disabled: disabled,
+        isPrimaryAdmin: false
+      };
+    }
+
     async function initCloud() {
       try {
         if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
@@ -192,6 +300,17 @@
         const app = initializeApp(firebaseConfig);
         auth = getAuth(app);
         db = getFirestore(app);
+        authReady = true;
+
+        onAuthStateChanged(auth, async function (firebaseUser) {
+          currentUserId = firebaseUser ? firebaseUser.uid : null;
+          if (!firebaseUser || firebaseUser.isAnonymous) {
+            notify('auth', null);
+            return;
+          }
+          const session = await buildAuthSession(firebaseUser);
+          notify('auth', session);
+        });
 
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
           await signInWithCustomToken(auth, __initial_auth_token);
@@ -493,12 +612,12 @@
           </div>
 
           <form id="userLoginForm" class="flex flex-wrap items-center gap-2.5">
-            <label for="loginUsernameInput" class="sr-only">Username</label>
+            <label for="loginUsernameInput" class="sr-only">Admin / Member Email</label>
             <input
               id="loginUsernameInput"
-              type="text"
-              autocomplete="username"
-              placeholder="Username"
+              type="email"
+              autocomplete="email"
+              placeholder="Email (e.g. you@domain.com)"
               class="px-3.5 py-2 rounded-xl bg-surface border border-bone/15 text-sm text-bone placeholder:text-muted/60 focus:outline-none focus:border-amberlight"
             />
             <label for="loginPasswordInput" class="sr-only">Password</label>
@@ -514,6 +633,13 @@
               class="px-4 py-2 rounded-xl bg-amberlight text-stage font-bold text-xs sm:text-sm hover:bg-goldwarm transition-colors"
             >
               Sign In
+            </button>
+            <button
+              id="resetPwdEmailBtn"
+              type="button"
+              class="px-3 py-2 rounded-xl bg-surface border border-bone/15 text-xs font-semibold text-goldwarm hover:border-amberlight"
+            >
+              Reset Password
             </button>
             <button
               id="closeAuthDrawerBtn"
@@ -638,8 +764,8 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div>
-              <label for="adminNewUsername" class="block text-[11px] font-semibold text-bone/80 mb-1">Username *</label>
-              <input id="adminNewUsername" type="text" placeholder="e.g. ThomasH" class="w-full px-3 py-2 rounded-lg bg-surface border border-bone/15 text-sm text-bone focus:outline-none focus:border-amberlight" />
+              <label for="adminNewUsername" class="block text-[11px] font-semibold text-bone/80 mb-1">Member Email *</label>
+              <input id="adminNewUsername" type="email" placeholder="member@domain.com" class="w-full px-3 py-2 rounded-lg bg-surface border border-bone/15 text-sm text-bone focus:outline-none focus:border-amberlight" />
             </div>
             <div>
               <label for="adminNewRole" class="block text-[11px] font-semibold text-bone/80 mb-1">Role / Privileges</label>
@@ -649,18 +775,15 @@
               </select>
             </div>
             <div>
-              <label for="adminNewTempPwd" class="block text-[11px] font-semibold text-bone/80 mb-1">Temporary / New Password *</label>
-              <input id="adminNewTempPwd" type="password" autocomplete="new-password" placeholder="Initial or new password" class="w-full px-3 py-2 rounded-lg bg-surface border border-bone/15 text-sm text-bone focus:outline-none focus:border-amberlight" />
+              <label for="adminNewTempPwd" class="block text-[11px] font-semibold text-bone/80 mb-1">Initial Password *</label>
+              <input id="adminNewTempPwd" type="password" autocomplete="new-password" placeholder="Min 6 characters" class="w-full px-3 py-2 rounded-lg bg-surface border border-bone/15 text-sm text-bone focus:outline-none focus:border-amberlight" />
             </div>
             <div class="flex items-end pb-1">
-              <label class="inline-flex items-center gap-2 text-xs text-bone/85 cursor-pointer">
-                <input id="adminForcePwdChange" type="checkbox" checked class="rounded border-bone/20 bg-surface text-amberlight" />
-                <span>Require password change on first login</span>
-              </label>
+              <span class="text-[11px] text-muted">Uses Firebase Auth + Firestore role profile</span>
             </div>
             <div class="flex items-end">
               <button id="adminUserSubmitBtn" type="submit" class="w-full py-2 px-4 rounded-lg bg-amberlight text-stage font-bold text-xs sm:text-sm hover:bg-goldwarm transition-colors">
-                Create User
+                Provision User
               </button>
             </div>
           </div>
@@ -1834,66 +1957,29 @@
       }
 
       // ---------------------------------------------------------
-      // 2. Role-Based User Auth (with localStorage + Cloud Persistence)
+      // 2. Real Firebase Authentication & Role Sync
       // ---------------------------------------------------------
-      const USERS_STORAGE_KEY = 'chubbyslim_users_v1';
       const SHOWS_STORAGE_KEY = 'chubbyslim_shows_v2';
       const YT_SHELF_STORAGE_KEY = 'chubbyslim_yt_videos_v1';
 
-      const defaultUsersDirectory = [
-        {
-          id: 'user-howstar',
-          username: 'Howstar',
-          role: 'admin',
-          password: '4165',
-          disabled: true,
-          mustChangePassword: false,
-          isPrimaryAdmin: true
-        },
-        {
-          id: 'user-bandmember',
-          username: 'BandMember',
-          role: 'user',
-          password: 'groove1',
-          disabled: false,
-          mustChangePassword: true,
-          isPrimaryAdmin: false
+      // Purge any legacy client-side credential cache from localStorage.
+      try {
+        if (window.localStorage) {
+          window.localStorage.removeItem('chubbyslim_users_v1');
         }
-      ];
+      } catch (err) { /* ignore */ }
 
-      function loadLocalUsers() {
-        try {
-          const raw = window.localStorage ? window.localStorage.getItem(USERS_STORAGE_KEY) : null;
-          if (!raw) return null;
-          const parsed = JSON.parse(raw);
-          return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
-        } catch (err) {
-          return null;
-        }
-      }
-
-      function saveLocalUsers(list) {
-        try {
-          if (window.localStorage) {
-            window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(list));
-          }
-        } catch (err) { /* ignore */ }
-      }
-
-      const usersDirectory = loadLocalUsers() || defaultUsersDirectory.slice();
-
+      const usersDirectory = [];
       let currentUser = null;
       let pendingFirstLoginUserId = null;
 
       function persistUserToCloud(userObj) {
-        saveLocalUsers(usersDirectory);
         if (window.ChubbyCloud && window.ChubbyCloud.isReady()) {
           window.ChubbyCloud.saveUser(Object.assign({}, userObj));
         }
       }
 
       function removeUserFromCloud(userId) {
-        saveLocalUsers(usersDirectory);
         if (window.ChubbyCloud && window.ChubbyCloud.isReady()) {
           window.ChubbyCloud.deleteUser(userId);
         }
@@ -2574,87 +2660,72 @@
       }
 
       if (userLoginForm) {
-        userLoginForm.addEventListener('submit', function (e) {
+        userLoginForm.addEventListener('submit', async function (e) {
           e.preventDefault();
-          const uname = loginUsernameInput ? loginUsernameInput.value.trim() : '';
+          const email = loginUsernameInput ? loginUsernameInput.value.trim() : '';
           const pwd = loginPasswordInput ? loginPasswordInput.value : '';
 
-          if (!uname || !pwd) {
-            showTopFeedback('Enter both username and password to sign in.', true);
+          if (!email || !pwd) {
+            showTopFeedback('Enter your Firebase Auth email and password to sign in.', true);
             return;
           }
 
-          const matched = usersDirectory.find(function (u) {
-            return u.username.toLowerCase() === uname.toLowerCase();
-          });
-
-          if (!matched || matched.password !== pwd) {
-            showTopFeedback('Invalid username or password.', true);
+          if (!window.ChubbyCloud || !window.ChubbyCloud.isAuthReady()) {
+            showTopFeedback('Real authentication requires Firebase Auth configuration (__firebase_config).', true);
             return;
           }
 
-          if (matched.disabled) {
-            showTopFeedback('This account (' + matched.username + ') has been disabled by an Admin.', true);
-            return;
-          }
-
-          if (loginPasswordInput) loginPasswordInput.value = '';
-
-          if (matched.mustChangePassword) {
-            pendingFirstLoginUserId = matched.id;
-            if (pwdChangeUsername) pwdChangeUsername.textContent = matched.username;
-            if (newPwdInput) newPwdInput.value = '';
-            if (confirmNewPwdInput) confirmNewPwdInput.value = '';
-            clearTopFeedback();
+          try {
+            const session = await window.ChubbyCloud.signInAdmin(email, pwd);
+            if (loginPasswordInput) loginPasswordInput.value = '';
+            if (!session) {
+              showTopFeedback('Unable to verify account session.', true);
+              return;
+            }
+            if (session.disabled) {
+              await window.ChubbyCloud.signOutAdmin();
+              currentUser = null;
+              showTopFeedback('This account has been disabled by an Admin.', true);
+              syncRoleUI();
+              return;
+            }
+            currentUser = session;
+            pendingFirstLoginUserId = null;
+            if (loginUsernameInput) loginUsernameInput.value = '';
+            showTopFeedback('Signed in as ' + session.username + ' (' + session.role.toUpperCase() + ').', false);
             syncRoleUI();
-            if (newPwdInput) newPwdInput.focus();
+          } catch (err) {
+            showTopFeedback(err && err.message ? err.message : 'Sign-in failed.', true);
+          }
+        });
+      }
+
+      const resetPwdEmailBtn = document.getElementById('resetPwdEmailBtn');
+      if (resetPwdEmailBtn) {
+        resetPwdEmailBtn.addEventListener('click', async function () {
+          const email = loginUsernameInput ? loginUsernameInput.value.trim() : '';
+          if (!email) {
+            showTopFeedback('Enter your account email first, then click Reset Password.', true);
             return;
           }
-
-          currentUser = matched;
-          pendingFirstLoginUserId = null;
-          if (loginUsernameInput) loginUsernameInput.value = '';
-          showTopFeedback('Signed in as ' + matched.username + ' (' + matched.role.toUpperCase() + ').', false);
-          syncRoleUI();
+          if (!window.ChubbyCloud || !window.ChubbyCloud.isAuthReady()) {
+            showTopFeedback('Password reset requires Firebase Auth configuration.', true);
+            return;
+          }
+          try {
+            await window.ChubbyCloud.sendResetEmail(email);
+            showTopFeedback('Password reset email sent to ' + email + '.', false);
+          } catch (err) {
+            showTopFeedback(err && err.message ? err.message : 'Could not send reset email.', true);
+          }
         });
       }
 
       if (firstLoginPwdForm) {
         firstLoginPwdForm.addEventListener('submit', function (e) {
           e.preventDefault();
-          const targetUser = usersDirectory.find(function (u) { return u.id === pendingFirstLoginUserId; });
-          if (!targetUser) {
-            pendingFirstLoginUserId = null;
-            syncRoleUI();
-            return;
-          }
-
-          const newPwd = newPwdInput ? newPwdInput.value.trim() : '';
-          const confirmPwd = confirmNewPwdInput ? confirmNewPwdInput.value.trim() : '';
-
-          if (newPwd.length < 5) {
-            showTopFeedback('New password must be at least 5 characters long.', true);
-            return;
-          }
-          if (newPwd === targetUser.password) {
-            showTopFeedback('Choose a new password different from your temporary first-login password.', true);
-            return;
-          }
-          if (newPwd !== confirmPwd) {
-            showTopFeedback('New password and confirmation do not match.', true);
-            return;
-          }
-
-          targetUser.password = newPwd;
-          targetUser.mustChangePassword = false;
-          persistUserToCloud(targetUser);
-          currentUser = targetUser;
           pendingFirstLoginUserId = null;
-          if (newPwdInput) newPwdInput.value = '';
-          if (confirmNewPwdInput) confirmNewPwdInput.value = '';
-          if (loginUsernameInput) loginUsernameInput.value = '';
-
-          showTopFeedback('Password updated! Welcome, ' + targetUser.username + ' (' + targetUser.role.toUpperCase() + ').', false);
+          showTopFeedback('Use "Reset Password" in the sign-in bar to manage Firebase Auth passwords.', false);
           syncRoleUI();
         });
       }
@@ -2668,7 +2739,12 @@
       }
 
       if (signOutBtn) {
-        signOutBtn.addEventListener('click', function () {
+        signOutBtn.addEventListener('click', async function () {
+          try {
+            if (window.ChubbyCloud && window.ChubbyCloud.isAuthReady()) {
+              await window.ChubbyCloud.signOutAdmin();
+            }
+          } catch (err) { /* ignore */ }
           currentUser = null;
           pendingFirstLoginUserId = null;
           resetEventForm();
@@ -2711,30 +2787,18 @@
       }
 
       if (adminUserForm) {
-        adminUserForm.addEventListener('submit', function (e) {
+        adminUserForm.addEventListener('submit', async function (e) {
           e.preventDefault();
           if (!isFullAdmin()) return;
 
           const editingId = editingUserIdInput ? editingUserIdInput.value.trim() : '';
-          const username = adminNewUsername ? adminNewUsername.value.trim() : '';
+          const emailOrName = adminNewUsername ? adminNewUsername.value.trim() : '';
           const role = adminNewRole ? adminNewRole.value : 'user';
           const tempPwd = adminNewTempPwd ? adminNewTempPwd.value.trim() : '';
-          const requireChange = adminForcePwdChange ? adminForcePwdChange.checked : true;
 
-          if (!username) {
+          if (!emailOrName) {
             if (adminPanelFeedback) {
-              adminPanelFeedback.textContent = 'Username is required.';
-              adminPanelFeedback.classList.remove('hidden');
-            }
-            return;
-          }
-
-          const duplicate = usersDirectory.find(function (u) {
-            return u.username.toLowerCase() === username.toLowerCase() && u.id !== editingId;
-          });
-          if (duplicate) {
-            if (adminPanelFeedback) {
-              adminPanelFeedback.textContent = 'Username "' + username + '" already exists.';
+              adminPanelFeedback.textContent = 'Member email is required.';
               adminPanelFeedback.classList.remove('hidden');
             }
             return;
@@ -2743,38 +2807,48 @@
           if (editingId) {
             const target = usersDirectory.find(function (u) { return u.id === editingId; });
             if (target) {
-              target.username = username;
+              target.username = emailOrName;
               if (!target.isPrimaryAdmin) target.role = role === 'admin' ? 'admin' : 'user';
-              if (tempPwd) target.password = tempPwd;
-              target.mustChangePassword = requireChange;
+              target.mustChangePassword = false;
               persistUserToCloud(target);
             }
             if (adminPanelFeedback) {
-              adminPanelFeedback.textContent = 'Updated account "' + username + '"' + (tempPwd ? ' (password saved).' : '.');
+              adminPanelFeedback.textContent = 'Updated role profile for "' + emailOrName + '".';
               adminPanelFeedback.classList.remove('hidden');
             }
           } else {
-            if (!tempPwd || tempPwd.length < 4) {
+            if (!tempPwd || tempPwd.length < 6) {
               if (adminPanelFeedback) {
-                adminPanelFeedback.textContent = 'Provide a temporary password (at least 4 characters) for the new user.';
+                adminPanelFeedback.textContent = 'Provide an initial password of at least 6 characters.';
                 adminPanelFeedback.classList.remove('hidden');
               }
               return;
             }
-            const createdUser = {
-              id: 'user-' + Date.now(),
-              username: username,
-              role: role === 'admin' ? 'admin' : 'user',
-              password: tempPwd,
-              disabled: false,
-              mustChangePassword: requireChange,
-              isPrimaryAdmin: false
-            };
-            usersDirectory.push(createdUser);
-            persistUserToCloud(createdUser);
-            if (adminPanelFeedback) {
-              adminPanelFeedback.textContent = 'Created ' + role.toUpperCase() + ' account "' + username + '".';
-              adminPanelFeedback.classList.remove('hidden');
+            if (!window.ChubbyCloud || !window.ChubbyCloud.isReady()) {
+              if (adminPanelFeedback) {
+                adminPanelFeedback.textContent = 'Connect Firebase Auth & Firestore to provision new accounts.';
+                adminPanelFeedback.classList.remove('hidden');
+              }
+              return;
+            }
+            try {
+              const created = await window.ChubbyCloud.provisionMemberProfile(
+                emailOrName,
+                tempPwd,
+                role,
+                emailOrName.split('@')[0]
+              );
+              usersDirectory.push(created);
+              if (adminPanelFeedback) {
+                adminPanelFeedback.textContent = 'Provisioned ' + role.toUpperCase() + ' account for ' + emailOrName + '.';
+                adminPanelFeedback.classList.remove('hidden');
+              }
+            } catch (err) {
+              if (adminPanelFeedback) {
+                adminPanelFeedback.textContent = err && err.message ? err.message : 'Failed to provision user.';
+                adminPanelFeedback.classList.remove('hidden');
+              }
+              return;
             }
           }
 
@@ -3388,46 +3462,36 @@
 
       window.__onChubbyCloudReady = async function () {
         if (!window.ChubbyCloud) return;
-        await window.ChubbyCloud.seedDefaults(usersDirectory, showsData, {
+        await window.ChubbyCloud.seedDefaults([], showsData, {
           fbUrl: fbLaunchLink ? fbLaunchLink.href : 'https://www.facebook.com/chubbyslimband',
           gcalUrl: gcalIframe ? gcalIframe.src : ''
         });
 
-        window.ChubbyCloud.onShowsChange(function (cloudShows) {
-          if (!Array.isArray(cloudShows) || cloudShows.length === 0) return;
-          const localOnly = showsData.filter(function (localShow) {
-            return localShow && localShow.id && !cloudShows.some(function (cs) { return cs.id === localShow.id; });
-          });
-          showsData.length = 0;
-          cloudShows.forEach(function (s) {
-            s.status = normalizeShowStatus(s);
-            showsData.push(s);
-          });
-          localOnly.forEach(function (s) {
-            s.status = normalizeShowStatus(s);
-            showsData.push(s);
-          });
-          saveLocalShows(showsData);
-          renderShowsList();
+        window.ChubbyCloud.onAuthChange(function (session) {
+          if (session && !session.disabled) {
+            currentUser = session;
+          } else {
+            currentUser = null;
+          }
+          pendingFirstLoginUserId = null;
+          syncRoleUI();
         });
-
         window.ChubbyCloud.onUsersChange(function (cloudUsers) {
-          if (!Array.isArray(cloudUsers) || cloudUsers.length === 0) return;
+          if (!Array.isArray(cloudUsers)) return;
           usersDirectory.length = 0;
           cloudUsers.forEach(function (u) { usersDirectory.push(u); });
-          saveLocalUsers(usersDirectory);
           if (currentUser) {
             const refreshed = usersDirectory.find(function (u) { return u.id === currentUser.id; });
-            currentUser = refreshed && !refreshed.disabled ? refreshed : null;
+            if (refreshed && refreshed.disabled) currentUser = null;
+            else if (refreshed) currentUser.role = refreshed.role;
           }
           syncRoleUI();
         });
-
         window.ChubbyCloud.onVideosChange(function (cloudVideos) {
           if (!Array.isArray(cloudVideos)) return;
           ytVideosData.length = 0;
           cloudVideos.forEach(function (v) {
-            if (v && v.id && v.title && v.url) ytVideosData.push(v);
+            if (v && v.id && v.title && /^https?:\/\//i.test(v.url || '')) ytVideosData.push(v);
           });
           saveLocalVideos(ytVideosData);
           renderYtVideoShelf();
