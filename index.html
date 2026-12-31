@@ -51,6 +51,7 @@
       users: [],
       videos: [],
       bookings: [],
+      mailer: [],
       settings: [],
       auth: []
     };
@@ -184,6 +185,12 @@
       },
       onVideosChange: function (fn) {
         listeners.videos.push(fn);
+      },
+      onBookingsChange: function (fn) {
+        listeners.bookings.push(fn);
+      },
+      onMailerChange: function (fn) {
+        listeners.mailer.push(fn);
       },
       onSettingsChange: function (fn) {
         listeners.settings.push(fn);
@@ -421,6 +428,16 @@
               notify('bookings', list);
             },
             function (err) { console.warn('Bookings snapshot error:', err); }
+          );
+
+          onSnapshot(
+            mailerCollectionRef(),
+            function (snap) {
+              const list = [];
+              snap.forEach(function (d) { list.push(d.data()); });
+              notify('mailer', list);
+            },
+            function (err) { console.warn('Mailer snapshot error:', err); }
           );
         }
 
@@ -946,6 +963,35 @@
         <!-- Users Directory Table -->
         <div id="adminUsersList" class="space-y-2.5">
           <!-- Populated dynamically for Admin role only -->
+        </div>
+
+        <!-- Bookings & Fan Mailer Inbox (Admin Only) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-4 border-t border-bone/10">
+          <div class="rounded-2xl bg-charcoal border border-bone/10 p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold uppercase tracking-wider text-amberlight">Booking Requests</h3>
+                <p class="text-[11px] text-muted">Live from Firestore <code>chubbyslim_bookings</code></p>
+              </div>
+              <span id="adminBookingsCount" class="px-2.5 py-0.5 rounded-full bg-amberlight/15 text-amberlight text-xs font-bold">0</span>
+            </div>
+            <div id="adminBookingsList" class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+              <p class="text-xs text-muted">No booking requests loaded yet.</p>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-charcoal border border-bone/10 p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-extrabold uppercase tracking-wider text-pane1">Fan Mailer List</h3>
+                <p class="text-[11px] text-muted">Live from Firestore <code>chubbyslim_mailer</code></p>
+              </div>
+              <span id="adminMailerCount" class="px-2.5 py-0.5 rounded-full bg-pane1/15 text-sky-200 text-xs font-bold">0</span>
+            </div>
+            <div id="adminMailerList" class="space-y-2 max-h-80 overflow-y-auto pr-1">
+              <p class="text-xs text-muted">No mailer subscribers loaded yet.</p>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -2123,6 +2169,8 @@
       } catch (err) { /* ignore */ }
 
       const usersDirectory = [];
+      const bookingsInbox = [];
+      const mailerInbox = [];
       let currentUser = null;
       let pendingFirstLoginUserId = null;
 
@@ -2318,10 +2366,10 @@
       const adminUserSubmitBtn = document.getElementById('adminUserSubmitBtn');
       const adminPanelFeedback = document.getElementById('adminPanelFeedback');
       const adminUsersList = document.getElementById('adminUsersList');
-
-      const showsRoleShortcutBtn = document.getElementById('showsRoleShortcutBtn');
-      const showsSortSelect = document.getElementById('showsSortSelect');
-      const showsRoleDot = document.getElementById('showsRoleDot');
+      const adminBookingsList = document.getElementById('adminBookingsList');
+      const adminBookingsCount = document.getElementById('adminBookingsCount');
+      const adminMailerList = document.getElementById('adminMailerList');
+      const adminMailerCount = document.getElementById('adminMailerCount');
       const showsRoleLabel = document.getElementById('showsRoleLabel');
       const featuredNightBadge = document.getElementById('featuredNightBadge');
       const featuredNightDate = document.getElementById('featuredNightDate');
@@ -2772,48 +2820,205 @@
 
         renderShowsList();
         renderYtVideoShelf();
-        if (adminActive) renderAdminUsersList();
+        if (adminActive) {
+          renderAdminUsersList();
+          renderAdminBookingsList();
+          renderAdminMailerList();
+        }
       }
 
-      function openAuthDrawer() {
-        if (!topAuthDrawer) return;
-        topAuthDrawer.classList.remove('hidden');
-        clearTopFeedback();
-        refreshFirebaseConfigHelper();
-        if (!currentUser && !pendingFirstLoginUserId && loginUsernameInput) loginUsernameInput.focus();
+      function resetEventForm() {
+        if (addFbEventForm) addFbEventForm.reset();
+        if (editingEventIdInput) editingEventIdInput.value = '';
+        if (eventFormHeading) eventFormHeading.textContent = 'Create Show / Event Card';
+        if (saveEventSubmitBtn) saveEventSubmitBtn.textContent = 'Save Show';
+        if (fbEventFeedback) fbEventFeedback.classList.add('hidden');
       }
 
-      function refreshFirebaseConfigHelper() {
-        const helperEl = document.getElementById('firebaseConfigHelper');
-        const statusEl = document.getElementById('firebaseConfigStatusText');
-        const inputEl = document.getElementById('firebaseConfigJsonInput');
-        if (!helperEl || !statusEl) return;
+      function resetAdminUserForm() {
+        if (adminUserForm) adminUserForm.reset();
+        if (editingUserIdInput) editingUserIdInput.value = '';
+        if (adminUserFormTitle) adminUserFormTitle.textContent = 'Create New Account';
+        if (adminUserSubmitBtn) adminUserSubmitBtn.textContent = 'Provision User';
+        if (resetAdminUserFormBtn) resetAdminUserFormBtn.classList.add('hidden');
+        if (adminPanelFeedback) adminPanelFeedback.classList.add('hidden');
+      }
 
-        const isReady = Boolean(window.ChubbyCloud && window.ChubbyCloud.isAuthReady());
-        let savedJson = '';
-        try {
-          if (window.localStorage) {
-            savedJson = window.localStorage.getItem('chubbyslim_firebase_config_v1') || '';
-          }
-        } catch (err) { /* ignore */ }
+      function renderShowsList() {
+        updateFeaturedNightCard();
+        if (!showsContainer) return;
 
-        if (inputEl && savedJson && !inputEl.value) {
-          inputEl.value = savedJson;
+        const filtered = showsData.filter(function (show) {
+          if (activeShowFilter === 'all') return true;
+          return normalizeShowStatus(show) === activeShowFilter;
+        });
+
+        const sorted = sortShowsForDisplay(filtered);
+        const allowEdit = canEditShows();
+        const allowDelete = isFullAdmin();
+
+        showsContainer.innerHTML = '';
+
+        if (sorted.length === 0) {
+          showsContainer.innerHTML =
+            '<div class="rounded-2xl bg-charcoal border border-bone/10 p-6 text-center text-sm text-muted">' +
+              'No shows found for this filter yet.' +
+            '</div>';
+          return;
         }
 
-        if (isReady) {
-          statusEl.textContent = 'Firebase Auth is connected and ready.';
-          statusEl.className = 'text-xs text-emerald-300';
-        } else {
-          statusEl.textContent = 'Missing Firebase config (__firebase_config or window.CHUBBY_FIREBASE_CONFIG). Paste your Firebase web JSON to enable real sign-in.';
-          statusEl.className = 'text-xs text-amberlight';
+        sorted.forEach(function (show) {
+          const status = normalizeShowStatus(show);
+          const isUpcoming = status === 'upcoming';
+          const badge = parseDateBadge(show.isoDate, show.dateText);
+          const gcalUrl = buildGoogleCalendarAddUrl(show);
+          const showGcalBtn = show.showGoogleCal !== false && isUpcoming;
+
+          const card = document.createElement('article');
+          card.className = 'rounded-2xl bg-charcoal border border-bone/10 overflow-hidden shadow-lg hover:border-amberlight/40 transition-colors';
+
+          const accentClass = isUpcoming ? 'bg-pane4' : 'bg-muted/40';
+          const statusBadgeHtml = isUpcoming
+            ? '<span class="px-2.5 py-0.5 rounded-full bg-pane4/20 text-emerald-300 text-[11px] font-bold uppercase tracking-wider">Upcoming</span>'
+            : '<span class="px-2.5 py-0.5 rounded-full bg-bone/10 text-muted text-[11px] font-bold uppercase tracking-wider">Recent</span>';
+
+          const fbBtnHtml = show.fbUrl && /^https?:\/\//i.test(show.fbUrl)
+            ? '<a href="' + escapeAttribute(show.fbUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-surface border border-pane5/45 text-sky-300 text-xs font-bold hover:bg-pane5 hover:text-stage transition-colors">Facebook Event</a>'
+            : '';
+
+          const gcalBtnHtml = showGcalBtn
+            ? '<a href="' + escapeAttribute(gcalUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-surface border border-pane4/45 text-emerald-300 text-xs font-bold hover:bg-pane4 hover:text-stage transition-colors">+ Google Cal</a>'
+            : '';
+
+          const editBtnHtml = allowEdit
+            ? '<button type="button" data-edit-show-id="' + escapeAttribute(show.id) + '" class="px-3 py-2 rounded-xl bg-surface border border-amberlight/40 text-amberlight text-xs font-bold hover:bg-amberlight hover:text-stage transition-colors">Edit</button>'
+            : '';
+
+          const deleteBtnHtml = allowDelete
+            ? '<button type="button" data-delete-show-id="' + escapeAttribute(show.id) + '" class="px-3 py-2 rounded-xl bg-surface border border-rose-500/40 text-rose-300 text-xs font-bold hover:bg-rose-600 hover:text-bone transition-colors">Delete</button>'
+            : '';
+
+          card.innerHTML =
+            '<div class="h-1 w-full ' + accentClass + '" aria-hidden="true"></div>' +
+            '<div class="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">' +
+              '<div class="flex items-start gap-4 min-w-0">' +
+                '<div class="w-16 shrink-0 rounded-xl bg-surface border border-bone/10 py-2 text-center">' +
+                  '<span class="block text-[10px] font-extrabold uppercase tracking-wider text-amberlight">' + escapeHtml(show.badgeMonth || badge.month) + '</span>' +
+                  '<span class="block text-xl font-black text-bone leading-tight">' + escapeHtml(show.badgeDay || badge.day) + '</span>' +
+                  '<span class="block text-[10px] font-semibold text-muted">' + escapeHtml(show.badgeYear || badge.year) + '</span>' +
+                '</div>' +
+                '<div class="min-w-0 space-y-1">' +
+                  '<div class="flex flex-wrap items-center gap-2">' +
+                    statusBadgeHtml +
+                    '<span class="text-xs font-semibold text-goldwarm">' + escapeHtml(show.dateText || '') + '</span>' +
+                  '</div>' +
+                  '<h3 class="text-lg sm:text-xl font-extrabold text-bone leading-snug">' + escapeHtml(show.title || 'ChubbySlim Live') + '</h3>' +
+                  '<p class="text-xs sm:text-sm text-bone/75">' + escapeHtml(show.venueAddress || show.neighborhood || 'Columbus, OH') + '</p>' +
+                  (show.notes ? '<p class="text-xs text-muted pt-0.5">' + escapeHtml(show.notes) + '</p>' : '') +
+                '</div>' +
+              '</div>' +
+              '<div class="flex flex-wrap items-center gap-2 shrink-0">' +
+                fbBtnHtml +
+                gcalBtnHtml +
+                editBtnHtml +
+                deleteBtnHtml +
+              '</div>' +
+            '</div>';
+
+          showsContainer.appendChild(card);
+        });
+
+        if (allowEdit) {
+          showsContainer.querySelectorAll('[data-edit-show-id]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const id = btn.getAttribute('data-edit-show-id');
+              const target = showsData.find(function (s) { return s.id === id; });
+              if (!target || !addFbEventForm) return;
+              if (editingEventIdInput) editingEventIdInput.value = target.id;
+              const titleEl = document.getElementById('fbEventTitle');
+              const dateEl = document.getElementById('fbEventDate');
+              const venueEl = document.getElementById('fbEventVenue');
+              const statusEl = document.getElementById('fbEventStatus');
+              const urlEl = document.getElementById('fbEventUrl');
+              const isoEl = document.getElementById('gcalEventIsoDate');
+              const notesEl = document.getElementById('fbEventNotes');
+              const gcalEl = document.getElementById('fbEventShowGcal');
+              if (titleEl) titleEl.value = target.title || '';
+              if (dateEl) dateEl.value = target.dateText || '';
+              if (venueEl) venueEl.value = target.venueAddress || target.neighborhood || '';
+              if (statusEl) statusEl.value = normalizeShowStatus(target);
+              if (urlEl) urlEl.value = target.fbUrl || '';
+              if (isoEl) isoEl.value = target.isoDate || '';
+              if (notesEl) notesEl.value = target.notes || '';
+              if (gcalEl) gcalEl.checked = target.showGoogleCal !== false;
+              if (eventFormHeading) eventFormHeading.textContent = 'Edit Show: ' + (target.title || '');
+              if (saveEventSubmitBtn) saveEventSubmitBtn.textContent = 'Update Show';
+              addFbEventForm.classList.remove('hidden');
+              addFbEventForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            });
+          });
         }
+
+        if (allowDelete) {
+          showsContainer.querySelectorAll('[data-delete-show-id]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              const id = btn.getAttribute('data-delete-show-id');
+              const idx = showsData.findIndex(function (s) { return s.id === id; });
+              if (idx === -1) return;
+              showsData.splice(idx, 1);
+              saveLocalShows(showsData);
+              removeShowFromCloud(id);
+              renderShowsList();
+            });
+          });
+        }
+      }
+
+      window.renderShowsList = renderShowsList;
+
+      filterButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeShowFilter = btn.getAttribute('data-show-filter') || 'all';
+          filterButtons.forEach(function (b) {
+            const isActive = b === btn;
+            b.className = isActive
+              ? 'show-filter-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-bold bg-amberlight text-stage transition-colors'
+              : 'show-filter-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-bone/75 hover:text-bone transition-colors';
+          });
+          renderShowsList();
+        });
+      });
+
+      const showsSortSelect = document.getElementById('showsSortSelect');
+      if (showsSortSelect) {
+        showsSortSelect.addEventListener('change', function () {
+          activeShowSort = showsSortSelect.value || 'soonest';
+          renderShowsList();
+        });
       }
 
       const toggleFirebaseConfigBoxBtn = document.getElementById('toggleFirebaseConfigBoxBtn');
       const firebaseConfigEditor = document.getElementById('firebaseConfigEditor');
       const saveFirebaseConfigBtn = document.getElementById('saveFirebaseConfigBtn');
       const clearFirebaseConfigBtn = document.getElementById('clearFirebaseConfigBtn');
+
+      function refreshFirebaseConfigHelper() {
+        const statusEl = document.getElementById('firebaseConfigStatusText');
+        if (!statusEl) return;
+        const ready = Boolean(window.ChubbyCloud && window.ChubbyCloud.isAuthReady());
+        statusEl.textContent = ready
+          ? 'Firebase Auth is connected and ready.'
+          : 'Firebase Auth is still initializing or missing configuration.';
+      }
+
+      function openAuthDrawer() {
+        if (!topAuthDrawer) return;
+        topAuthDrawer.classList.remove('hidden');
+        refreshFirebaseConfigHelper();
+        if (!currentUser && loginUsernameInput) {
+          loginUsernameInput.focus();
+        }
+      }
 
       if (toggleFirebaseConfigBoxBtn && firebaseConfigEditor) {
         toggleFirebaseConfigBoxBtn.addEventListener('click', function () {
@@ -2992,189 +3197,16 @@
         openAdminPanelBtn.addEventListener('click', function () {
           if (!isFullAdmin()) return;
           adminUsersPanel.classList.toggle('hidden');
-          if (!adminUsersPanel.classList.contains('hidden')) renderAdminUsersList();
-        });
-      }
-
-      if (closeAdminPanelBtn && adminUsersPanel) {
-        closeAdminPanelBtn.addEventListener('click', function () {
-          adminUsersPanel.classList.add('hidden');
-        });
-      }
-
-      function resetAdminUserForm() {
-        if (!adminUserForm) return;
-        adminUserForm.reset();
-        if (editingUserIdInput) editingUserIdInput.value = '';
-        if (adminUserFormTitle) adminUserFormTitle.textContent = 'Create New Account';
-        if (adminUserSubmitBtn) adminUserSubmitBtn.textContent = 'Create User';
-        if (resetAdminUserFormBtn) resetAdminUserFormBtn.classList.add('hidden');
-        if (adminForcePwdChange) adminForcePwdChange.checked = true;
-        if (adminNewRole) adminNewRole.disabled = false;
-      }
-
-      if (resetAdminUserFormBtn) {
-        resetAdminUserFormBtn.addEventListener('click', function () {
-          resetAdminUserForm();
-          if (adminPanelFeedback) adminPanelFeedback.classList.add('hidden');
-        });
-      }
-
-      if (adminUserForm) {
-        adminUserForm.addEventListener('submit', async function (e) {
-          e.preventDefault();
-          if (!isFullAdmin()) return;
-
-          const editingId = editingUserIdInput ? editingUserIdInput.value.trim() : '';
-          const emailOrName = adminNewUsername ? adminNewUsername.value.trim() : '';
-          const role = adminNewRole ? adminNewRole.value : 'user';
-          const tempPwd = adminNewTempPwd ? adminNewTempPwd.value.trim() : '';
-
-          if (!emailOrName) {
-            if (adminPanelFeedback) {
-              adminPanelFeedback.textContent = 'Member email is required.';
-              adminPanelFeedback.classList.remove('hidden');
-            }
-            return;
+          if (!adminUsersPanel.classList.contains('hidden')) {
+            renderAdminUsersList();
+            renderAdminBookingsList();
+            renderAdminMailerList();
           }
-
-          if (editingId) {
-            const target = usersDirectory.find(function (u) { return u.id === editingId; });
-            if (target) {
-              target.username = emailOrName;
-              if (!target.isPrimaryAdmin) target.role = role === 'admin' ? 'admin' : 'user';
-              target.mustChangePassword = false;
-              persistUserToCloud(target);
-            }
-            if (adminPanelFeedback) {
-              adminPanelFeedback.textContent = 'Updated role profile for "' + emailOrName + '".';
-              adminPanelFeedback.classList.remove('hidden');
-            }
-          } else {
-            if (!tempPwd || tempPwd.length < 6) {
-              if (adminPanelFeedback) {
-                adminPanelFeedback.textContent = 'Provide an initial password of at least 6 characters.';
-                adminPanelFeedback.classList.remove('hidden');
-              }
-              return;
-            }
-            if (!window.ChubbyCloud || !window.ChubbyCloud.isReady()) {
-              if (adminPanelFeedback) {
-                adminPanelFeedback.textContent = 'Connect Firebase Auth & Firestore to provision new accounts.';
-                adminPanelFeedback.classList.remove('hidden');
-              }
-              return;
-            }
-            try {
-              const created = await window.ChubbyCloud.provisionMemberProfile(
-                emailOrName,
-                tempPwd,
-                role,
-                emailOrName.split('@')[0]
-              );
-              usersDirectory.push(created);
-              if (adminPanelFeedback) {
-                adminPanelFeedback.textContent = 'Provisioned ' + role.toUpperCase() + ' account for ' + emailOrName + '.';
-                adminPanelFeedback.classList.remove('hidden');
-              }
-            } catch (err) {
-              if (adminPanelFeedback) {
-                adminPanelFeedback.textContent = err && err.message ? err.message : 'Failed to provision user.';
-                adminPanelFeedback.classList.remove('hidden');
-              }
-              return;
-            }
-          }
-
-          resetAdminUserForm();
-          syncRoleUI();
         });
       }
 
       function renderAdminUsersList() {
         if (!adminUsersList || !isFullAdmin()) return;
-        adminUsersList.innerHTML = '';
-
-        usersDirectory.forEach(function (user) {
-          const row = document.createElement('div');
-          row.className = 'rounded-xl bg-charcoal border ' + (user.disabled ? 'border-rose-500/30 opacity-75' : 'border-bone/10') + ' p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
-
-          const roleBadge = user.role === 'admin'
-            ? '<span class="px-2 py-0.5 rounded bg-amberlight text-stage text-[11px] font-black uppercase">Admin (Full)</span>'
-            : '<span class="px-2 py-0.5 rounded bg-pane1/25 text-sky-200 text-[11px] font-bold uppercase">User (View &amp; Edit)</span>';
-
-          const primaryBadge = user.isPrimaryAdmin
-            ? '<span class="px-2 py-0.5 rounded bg-pane4/20 text-emerald-300 text-[11px] font-bold">Primary Admin</span>'
-            : '';
-
-          const statusBadge = user.disabled
-            ? '<span class="px-2 py-0.5 rounded bg-rose-950 text-rose-200 text-[11px] font-bold">Disabled</span>'
-            : '<span class="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 text-[11px] font-semibold">Active</span>';
-
-          const firstLoginBadge = user.mustChangePassword
-            ? '<span class="px-2 py-0.5 rounded bg-pane2/20 text-orange-200 text-[11px] font-semibold">Must Change Password on Next Login</span>'
-            : '';
-
-          let controlsHtml =
-            '<button type="button" data-user-edit="' + escapeHtml(user.id) + '" class="px-3 py-1.5 rounded-lg bg-surface border border-bone/15 text-xs font-bold text-bone hover:border-amberlight hover:text-amberlight">Edit</button>';
-
-          if (!user.isPrimaryAdmin) {
-            controlsHtml +=
-              '<button type="button" data-user-toggle-disable="' + escapeHtml(user.id) + '" class="px-3 py-1.5 rounded-lg bg-surface border border-amberlight/40 text-xs font-bold text-goldwarm hover:bg-amberlight hover:text-stage">' +
-                (user.disabled ? 'Enable' : 'Disable') +
-              '</button>' +
-              '<button type="button" data-user-delete="' + escapeHtml(user.id) + '" class="px-3 py-1.5 rounded-lg bg-rose-950/70 border border-rose-500/40 text-xs font-bold text-rose-200 hover:bg-rose-600 hover:text-bone">Delete</button>';
-          }
-
-          row.innerHTML =
-            '<div class="space-y-1">' +
-              '<div class="flex flex-wrap items-center gap-2">' +
-                '<span class="text-sm font-extrabold text-bone">' + escapeHtml(user.username) + '</span>' +
-                roleBadge + primaryBadge + statusBadge + firstLoginBadge +
-              '</div>' +
-              '<p class="text-[11px] text-muted">Access: ' + (user.role === 'admin' ? 'Full privileges + Admin Panel' : 'View & edit show cards (no Admin Panel)') + '</p>' +
-            '</div>' +
-            '<div class="flex flex-wrap items-center gap-2 shrink-0">' + controlsHtml + '</div>';
-
-          adminUsersList.appendChild(row);
-        });
-
-        adminUsersList.querySelectorAll('[data-user-edit]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            if (!isFullAdmin()) return;
-            const id = btn.getAttribute('data-user-edit');
-            const target = usersDirectory.find(function (u) { return u.id === id; });
-            if (!target) return;
-            if (editingUserIdInput) editingUserIdInput.value = target.id;
-            if (adminNewUsername) adminNewUsername.value = target.username;
-            if (adminNewRole) {
-              adminNewRole.value = target.role;
-              adminNewRole.disabled = Boolean(target.isPrimaryAdmin);
-            }
-            if (adminNewTempPwd) adminNewTempPwd.value = '';
-            if (adminForcePwdChange) adminForcePwdChange.checked = Boolean(target.mustChangePassword);
-            if (adminUserFormTitle) adminUserFormTitle.textContent = 'Edit User: ' + target.username;
-            if (adminUserSubmitBtn) adminUserSubmitBtn.textContent = 'Save User';
-            if (resetAdminUserFormBtn) resetAdminUserFormBtn.classList.remove('hidden');
-          });
-        });
-
-        adminUsersList.querySelectorAll('[data-user-toggle-disable]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            if (!isFullAdmin()) return;
-            const id = btn.getAttribute('data-user-toggle-disable');
-            const target = usersDirectory.find(function (u) { return u.id === id; });
-            if (!target || target.isPrimaryAdmin) return;
-            target.disabled = !target.disabled;
-            persistUserToCloud(target);
-            if (adminPanelFeedback) {
-              adminPanelFeedback.textContent = (target.disabled ? 'Disabled' : 'Enabled') + ' account "' + target.username + '".';
-              adminPanelFeedback.classList.remove('hidden');
-            }
-            renderAdminUsersList();
-          });
-        });
-
         adminUsersList.querySelectorAll('[data-user-delete]').forEach(function (btn) {
           btn.addEventListener('click', function () {
             if (!isFullAdmin()) return;
@@ -3195,228 +3227,62 @@
         });
       }
 
-      function resetEventForm() {
-        if (!addFbEventForm) return;
-        addFbEventForm.reset();
-        if (editingEventIdInput) editingEventIdInput.value = '';
-        if (eventFormHeading) eventFormHeading.textContent = 'Create Show / Event Card';
-        if (saveEventSubmitBtn) saveEventSubmitBtn.textContent = 'Save Show';
-      }
-
-      function openEditShowForm(showId) {
-        if (!canEditShows()) return;
-        const target = showsData.find(function (s) { return s.id === showId; });
-        if (!target || !addFbEventForm) return;
-
-        if (editingEventIdInput) editingEventIdInput.value = target.id;
-        const titleEl = document.getElementById('fbEventTitle');
-        const dateEl = document.getElementById('fbEventDate');
-        const venueEl = document.getElementById('fbEventVenue');
-        const statusEl = document.getElementById('fbEventStatus');
-        const urlEl = document.getElementById('fbEventUrl');
-        const isoEl = document.getElementById('gcalEventIsoDate');
-        const notesEl = document.getElementById('fbEventNotes');
-        const showGcalEl = document.getElementById('fbEventShowGcal');
-
-        if (titleEl) titleEl.value = target.title || '';
-        if (dateEl) dateEl.value = target.dateText || '';
-        if (venueEl) venueEl.value = target.venueAddress || target.neighborhood || '';
-        if (statusEl) statusEl.value = target.status || 'upcoming';
-        if (urlEl) urlEl.value = target.fbUrl || '';
-        if (isoEl) isoEl.value = target.isoDate || '';
-        if (notesEl) notesEl.value = target.notes || '';
-        if (showGcalEl) showGcalEl.checked = target.showGoogleCal !== false;
-
-        if (eventFormHeading) eventFormHeading.textContent = 'Edit Show: "' + target.title + '"';
-        if (saveEventSubmitBtn) saveEventSubmitBtn.textContent = 'Update Show';
-        addFbEventForm.classList.remove('hidden');
-        addFbEventForm.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-
-      function deleteShowById(showId) {
-        if (!isFullAdmin()) return;
-        const idx = showsData.findIndex(function (s) { return s.id === showId; });
-        if (idx === -1) return;
-        const removedTitle = showsData[idx].title;
-        showsData.splice(idx, 1);
-        saveLocalShows(showsData);
-        removeShowFromCloud(showId);
-        if (editingEventIdInput && editingEventIdInput.value === showId) {
-          resetEventForm();
-          if (addFbEventForm) addFbEventForm.classList.add('hidden');
-        }
-        renderShowsList();
-        if (fbEventFeedback) {
-          fbEventFeedback.textContent = 'Admin removed "' + removedTitle + '" from the show schedule.';
-          fbEventFeedback.classList.remove('hidden');
-        }
-      }
-
-      function renderShowsList() {
-        if (!showsContainer) return;
-        showsData.forEach(function (s) {
-          const resolvedStatus = normalizeShowStatus(s);
-          if (s.status !== resolvedStatus) s.status = resolvedStatus;
+      function renderAdminBookingsList() {
+        if (!adminBookingsList || !isFullAdmin()) return;
+        const sorted = bookingsInbox.slice().sort(function (a, b) {
+          return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
         });
-        updateFeaturedNightCard();
+        if (adminBookingsCount) adminBookingsCount.textContent = String(sorted.length);
+        adminBookingsList.innerHTML = '';
 
-        const filtered = sortShowsForDisplay(
-          showsData.filter(function (s) {
-            return activeShowFilter === 'all' || normalizeShowStatus(s) === activeShowFilter;
-          })
-        );
-
-        showsContainer.innerHTML = '';
-
-        if (filtered.length === 0) {
-          const emptyCard = document.createElement('div');
-          emptyCard.className = 'rounded-2xl bg-charcoal border border-bone/10 p-6 text-center text-sm text-muted';
-          emptyCard.textContent = 'No shows match this filter right now.';
-          showsContainer.appendChild(emptyCard);
+        if (sorted.length === 0) {
+          adminBookingsList.innerHTML = '<p class="text-xs text-muted">No booking requests yet.</p>';
           return;
         }
 
-        const allowEdit = canEditShows();
-        const allowDelete = isFullAdmin();
-
-        filtered.forEach(function (show) {
-          const effectiveStatus = normalizeShowStatus(show);
-          const isUpcoming = effectiveStatus === 'upcoming';
+        sorted.forEach(function (b) {
           const card = document.createElement('div');
-          card.setAttribute('data-show-status', effectiveStatus);
-          card.className = isUpcoming
-            ? (show.featured
-                ? 'show-card rounded-2xl bg-charcoal border border-amberlight/40 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 shadow-lg shadow-amberlight/5'
-                : 'show-card rounded-2xl bg-charcoal border border-bone/10 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 hover:border-bone/25 transition-colors')
-            : 'show-card rounded-2xl bg-charcoal/75 border border-bone/10 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 opacity-90';
-
-          const dateBoxClass = show.featured && isUpcoming
-            ? 'w-16 sm:w-20 shrink-0 rounded-xl bg-amberlight/15 border border-amberlight/30 py-2.5 text-center'
-            : 'w-16 sm:w-20 shrink-0 rounded-xl bg-surface border border-bone/10 py-2.5 text-center';
-
-          const monthClass = show.featured && isUpcoming
-            ? 'block text-xs font-bold uppercase text-goldwarm'
-            : (isUpcoming ? 'block text-xs font-bold uppercase text-amberlight' : 'block text-xs font-bold uppercase text-muted');
-
-          const statusPill = isUpcoming
-            ? '<span class="px-2.5 py-0.5 rounded-full bg-amberlight text-stage text-xs font-bold">UPCOMING</span>'
-            : '<span class="px-2.5 py-0.5 rounded-full bg-bone/10 text-bone/75 text-xs font-bold">RECENT</span>';
-
-          const fbPill = show.fbUrl && isUpcoming
-            ? '<span class="px-2 py-0.5 rounded-full bg-pane5/15 text-sky-300 text-xs font-semibold">FB Event Ready</span>'
-            : '';
-
-          const gcalUrl = buildGoogleCalendarAddUrl(show);
-          const safeFbUrl = /^https?:\/\//i.test(show.fbUrl || '')
-            ? show.fbUrl
-            : (fbLaunchLink ? fbLaunchLink.href : 'https://www.facebook.com/chubbyslimband');
-          const includeGcalBtn = show.showGoogleCal !== false;
-
-          let actionsHtml = '';
-          if (isUpcoming) {
-            actionsHtml += '<a href="' + escapeAttribute(safeFbUrl) + '" target="_blank" rel="noopener noreferrer" class="w-full sm:w-auto text-center px-4 py-2.5 rounded-xl bg-pane5/15 border border-pane5/40 text-sky-300 font-semibold text-xs sm:text-sm hover:bg-pane5 hover:text-stage transition-colors">FB Event</a>';
-          } else {
-            actionsHtml += '<span class="text-xs uppercase tracking-wider font-semibold text-muted mr-1">Archive Gig</span>';
-          }
-
-          if (includeGcalBtn) {
-            actionsHtml += '<a href="' + escapeAttribute(gcalUrl) + '" target="_blank" rel="noopener noreferrer" class="w-full sm:w-auto text-center px-4 py-2.5 rounded-xl bg-surface border border-pane4/40 text-emerald-300 font-semibold text-xs sm:text-sm hover:bg-pane4 hover:text-stage transition-colors">+ Google Cal</a>';
-          }
-
-          if (allowEdit) {
-            actionsHtml += '<button type="button" data-admin-edit="' + escapeHtml(show.id) + '" class="px-3.5 py-2.5 rounded-xl bg-amberlight/20 border border-amberlight/50 text-amberlight font-bold text-xs hover:bg-amberlight hover:text-stage transition-colors">Edit</button>';
-          }
-
-          if (allowDelete) {
-            actionsHtml += '<button type="button" data-admin-delete="' + escapeHtml(show.id) + '" class="px-3.5 py-2.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-200 font-bold text-xs hover:bg-rose-600 hover:text-bone transition-colors">Delete</button>';
-          }
-
+          card.className = 'rounded-xl bg-surface/80 border border-bone/10 p-3 space-y-1 text-xs';
+          const created = b.createdAt ? new Date(b.createdAt).toLocaleString('en-US') : '';
           card.innerHTML =
-            '<div class="flex items-start sm:items-center gap-4 sm:gap-6">' +
-              '<div class="' + dateBoxClass + '">' +
-                '<span class="' + monthClass + '">' + escapeHtml(show.badgeMonth) + '</span>' +
-                '<span class="block text-2xl sm:text-3xl font-black text-bone leading-tight">' + escapeHtml(show.badgeDay) + '</span>' +
-                '<span class="block text-[11px] text-muted">' + escapeHtml(show.badgeYear) + '</span>' +
-              '</div>' +
-              '<div class="space-y-1">' +
-                '<div class="flex flex-wrap items-center gap-2">' +
-                  statusPill + fbPill +
-                  '<span class="text-xs font-semibold text-amberlight">' + escapeHtml(show.neighborhood || show.venueAddress) + '</span>' +
-                '</div>' +
-                '<h3 class="text-xl sm:text-2xl font-extrabold text-bone">' + escapeHtml(show.title) + '</h3>' +
-                '<p class="text-sm text-bone/75">' + escapeHtml(show.venueAddress) + (show.notes ? ' • ' + escapeHtml(show.notes) : '') + '</p>' +
-              '</div>' +
+            '<div class="flex flex-wrap items-center justify-between gap-2">' +
+              '<span class="font-extrabold text-bone">' + escapeHtml(b.name || 'Unknown') + '</span>' +
+              '<span class="text-[11px] font-bold text-amberlight">' + escapeHtml(b.date || 'No date') + '</span>' +
             '</div>' +
-            '<div class="flex flex-wrap items-center gap-2 shrink-0">' + actionsHtml + '</div>';
-
-          showsContainer.appendChild(card);
+            '<p class="text-sky-200 font-semibold">' + escapeHtml(b.eventType || 'Booking') + ' • ' + escapeHtml(b.venue || 'Venue TBA') + '</p>' +
+            '<p class="text-bone/80">' + escapeHtml(b.details || '') + '</p>' +
+            '<div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-muted">' +
+              '<a href="mailto:' + escapeAttribute(b.email || '') + '" class="text-goldwarm hover:underline">' + escapeHtml(b.email || '') + '</a>' +
+              '<span>' + escapeHtml(created) + '</span>' +
+            '</div>';
+          adminBookingsList.appendChild(card);
         });
+      }
 
-        if (allowEdit) {
-          showsContainer.querySelectorAll('[data-admin-edit]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              openEditShowForm(btn.getAttribute('data-admin-edit'));
-            });
-          });
+      function renderAdminMailerList() {
+        if (!adminMailerList || !isFullAdmin()) return;
+        const sorted = mailerInbox.slice().sort(function (a, b) {
+          return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+        });
+        if (adminMailerCount) adminMailerCount.textContent = String(sorted.length);
+        adminMailerList.innerHTML = '';
+
+        if (sorted.length === 0) {
+          adminMailerList.innerHTML = '<p class="text-xs text-muted">No fan mailer subscribers yet.</p>';
+          return;
         }
 
-        if (allowDelete) {
-          showsContainer.querySelectorAll('[data-admin-delete]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-              deleteShowById(btn.getAttribute('data-admin-delete'));
-            });
-          });
-        }
-      }
-
-      window.renderShowsList = renderShowsList;
-
-      filterButtons.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          activeShowFilter = btn.getAttribute('data-show-filter') || 'all';
-          filterButtons.forEach(function (b) {
-            const active = b === btn;
-            b.className = active
-              ? 'show-filter-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-bold bg-amberlight text-stage transition-colors'
-              : 'show-filter-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-bone/75 hover:text-bone transition-colors';
-          });
-          renderShowsList();
-        });
-      });
-
-      if (showsSortSelect) {
-        showsSortSelect.addEventListener('change', function () {
-          activeShowSort = showsSortSelect.value || 'soonest';
-          renderShowsList();
-        });
-      }
-
-      if (saveFbUrlBtn && fbPageUrlInput && fbLaunchLink) {
-        saveFbUrlBtn.addEventListener('click', function () {
-          if (!isFullAdmin()) return;
-          const nextUrl = fbPageUrlInput.value.trim();
-          if (/^https?:\/\//i.test(nextUrl)) {
-            fbLaunchLink.href = nextUrl;
-            if (window.ChubbyCloud && window.ChubbyCloud.isReady()) {
-              window.ChubbyCloud.saveSettings({ fbUrl: nextUrl });
-            }
-            if (fbEventFeedback) {
-              fbEventFeedback.textContent = 'Updated Facebook Events link to ' + nextUrl;
-              fbEventFeedback.classList.remove('hidden');
-            }
-          }
-        });
-      }
-
-      if (toggleFbAddFormBtn && addFbEventForm) {
-        toggleFbAddFormBtn.addEventListener('click', function () {
-          if (!canEditShows()) {
-            openAuthDrawer();
-            showTopFeedback('Sign in as User or Admin first to create or edit show cards.', true);
-            return;
-          }
-          if (!editingEventIdInput || !editingEventIdInput.value) resetEventForm();
-          addFbEventForm.classList.toggle('hidden');
+        sorted.forEach(function (sub) {
+          const row = document.createElement('div');
+          row.className = 'rounded-xl bg-surface/80 border border-bone/10 px-3 py-2 flex items-center justify-between gap-2 text-xs';
+          const created = sub.createdAt ? new Date(sub.createdAt).toLocaleDateString('en-US') : '';
+          row.innerHTML =
+            '<div class="min-w-0">' +
+              '<span class="font-bold text-bone">' + escapeHtml(sub.firstName || 'Fan') + '</span>' +
+              '<span class="block text-sky-200 truncate">' + escapeHtml(sub.email || '') + '</span>' +
+            '</div>' +
+            '<span class="text-[11px] text-muted shrink-0">' + escapeHtml(created) + '</span>';
+          adminMailerList.appendChild(row);
         });
       }
 
@@ -3729,6 +3595,20 @@
           });
           saveLocalVideos(ytVideosData);
           renderYtVideoShelf();
+        });
+
+        window.ChubbyCloud.onBookingsChange(function (cloudBookings) {
+          if (!Array.isArray(cloudBookings)) return;
+          bookingsInbox.length = 0;
+          cloudBookings.forEach(function (b) { bookingsInbox.push(b); });
+          if (isFullAdmin()) renderAdminBookingsList();
+        });
+
+        window.ChubbyCloud.onMailerChange(function (cloudMailer) {
+          if (!Array.isArray(cloudMailer)) return;
+          mailerInbox.length = 0;
+          cloudMailer.forEach(function (m) { mailerInbox.push(m); });
+          if (isFullAdmin()) renderAdminMailerList();
         });
 
         window.ChubbyCloud.onSettingsChange(function (settings) {
