@@ -44,6 +44,7 @@
     let cloudReady = false;
     let authReady = false;
     let cloudInitError = '';
+    let cloudInitStep = 'not-started';
 
     const listeners = {
       shows: [],
@@ -113,6 +114,17 @@
       },
       getInitError: function () {
         return cloudInitError;
+      },
+      getInitState: function () {
+        return {
+          step: cloudInitStep,
+          cloudReady: cloudReady,
+          authReady: authReady,
+          hasDb: Boolean(db),
+          hasAuth: Boolean(auth),
+          currentUserId: currentUserId,
+          error: cloudInitError
+        };
       },
       onAuthChange: function (fn) {
         listeners.auth.push(fn);
@@ -337,6 +349,7 @@
     }
 
     async function initCloud() {
+      cloudInitStep = 'starting';
       try {
         let rawConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
           ? __firebase_config
@@ -346,7 +359,10 @@
           rawConfig = window.localStorage.getItem('chubbyslim_firebase_config_v1') || '';
         }
 
-        if (!rawConfig) return;
+        if (!rawConfig) {
+          cloudInitStep = 'no-config';
+          return;
+        }
         const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
         const apiKey = String((firebaseConfig && firebaseConfig.apiKey) || '').trim();
         const projectId = String((firebaseConfig && firebaseConfig.projectId) || '').trim();
@@ -357,14 +373,17 @@
           /^YOUR_|^REPLACE_|^CHANGE_ME|EXAMPLE|DUMMY|demo-/i.test(projectId);
 
         if (isPlaceholder) {
+          cloudInitStep = 'placeholder-config';
           console.info('Firebase config is missing or still using placeholder values; running in offline/local mode.');
           return;
         }
 
+        cloudInitStep = 'initializing-app';
         const app = initializeApp(firebaseConfig);
         auth = getAuth(app);
         db = getFirestore(app);
         authReady = true;
+        cloudInitStep = 'auth-listener-attached';
 
         onAuthStateChanged(auth, async function (firebaseUser) {
           currentUserId = firebaseUser ? firebaseUser.uid : null;
@@ -423,9 +442,12 @@
 
         currentUserId = auth.currentUser ? auth.currentUser.uid : 'guest-reader';
         cloudReady = true;
+        cloudInitStep = 'ready';
 
         if (typeof window.__onChubbyCloudReady === 'function') {
+          cloudInitStep = 'seeding-defaults';
           await window.__onChubbyCloudReady();
+          cloudInitStep = 'ready-after-seed';
         }
 
         onSnapshot(
@@ -458,6 +480,7 @@
           function (err) { console.warn('Settings snapshot error:', err); }
         );
       } catch (err) {
+        cloudInitStep = 'error';
         cloudInitError = (err && err.code) ? err.code : (err && err.message ? err.message : 'init-failed');
         console.warn('Cloud initialization unavailable in offline/local mode:', err);
       }
