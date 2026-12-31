@@ -95,6 +95,14 @@
       return doc(db, 'artifacts', appId, 'public', 'data', 'chubbyslim_bookings', String(id));
     }
 
+    function mailerCollectionRef() {
+      return collection(db, 'artifacts', appId, 'public', 'data', 'chubbyslim_mailer');
+    }
+
+    function mailerDocRef(id) {
+      return doc(db, 'artifacts', appId, 'public', 'data', 'chubbyslim_mailer', String(id));
+    }
+
     window.ChubbyCloud = {
       isReady: function () {
         return Boolean(cloudReady && currentUserId && db);
@@ -258,6 +266,21 @@
           return { ok: true };
         } catch (err) {
           console.warn('Failed to save booking request:', err);
+          return {
+            ok: false,
+            reason: (err && err.code) ? err.code : (err && err.message ? err.message : 'write-failed')
+          };
+        }
+      },
+      saveMailerSubscriber: async function (subscriberObj) {
+        if (!this.isReady() || !subscriberObj || !subscriberObj.id) {
+          return { ok: false, reason: 'cloud-not-ready' };
+        }
+        try {
+          await setDoc(mailerDocRef(subscriberObj.id), subscriberObj);
+          return { ok: true };
+        } catch (err) {
+          console.warn('Failed to save fan mailer subscriber:', err);
           return {
             ok: false,
             reason: (err && err.code) ? err.code : (err && err.message ? err.message : 'write-failed')
@@ -4086,15 +4109,52 @@
       const fanMailerForm = document.getElementById('fanMailerForm');
       const mailerFeedback = document.getElementById('mailerFeedback');
       if (fanMailerForm && mailerFeedback) {
-        fanMailerForm.addEventListener('submit', function (e) {
+        fanMailerForm.addEventListener('submit', async function (e) {
           e.preventDefault();
           const firstName = document.getElementById('mailerName').value.trim();
           const email = document.getElementById('mailerEmail').value.trim();
-          if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
-          mailerFeedback.textContent = (firstName ? firstName + ', you’re' : 'You’re') + ' on the ChubbySlim list (' + email + ').';
-          mailerFeedback.className = 'rounded-xl px-4 py-2.5 text-xs font-medium border bg-pane4/15 border-pane4/40 text-emerald-300';
+          if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            mailerFeedback.textContent = 'Please enter a valid email address to join the list.';
+            mailerFeedback.className = 'rounded-xl px-4 py-2.5 text-xs font-medium border bg-red-950/60 border-red-500/40 text-red-200';
+            mailerFeedback.classList.remove('hidden');
+            return;
+          }
+
+          const submitBtn = fanMailerForm.querySelector('button[type="submit"]');
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Joining...';
+          }
+
+          const normalizedEmail = email.toLowerCase();
+          const docId = 'sub-' + normalizedEmail.replace(/[^a-z0-9]/g, '_');
+          const subscriberRecord = {
+            id: docId,
+            firstName: firstName,
+            email: normalizedEmail,
+            source: 'chubbyslim-web',
+            createdAt: new Date().toISOString()
+          };
+
+          const saveResult = (window.ChubbyCloud && window.ChubbyCloud.isReady())
+            ? await window.ChubbyCloud.saveMailerSubscriber(subscriberRecord)
+            : { ok: false, reason: 'cloud-not-ready' };
+
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Join List';
+          }
+
+          if (saveResult && saveResult.ok) {
+            mailerFeedback.textContent = (firstName ? firstName + ', you’re' : 'You’re') + ' on the ChubbySlim list (' + email + ') — saved to Firestore.';
+            mailerFeedback.className = 'rounded-xl px-4 py-2.5 text-xs font-medium border bg-pane4/15 border-pane4/40 text-emerald-300';
+            fanMailerForm.reset();
+          } else {
+            const reasonCode = (saveResult && saveResult.reason) ? saveResult.reason : 'unknown';
+            mailerFeedback.textContent = (firstName ? firstName + ', you’re' : 'You’re') + ' on the ChubbySlim list (' + email + '), though cloud save returned ' + reasonCode + '.';
+            mailerFeedback.className = 'rounded-xl px-4 py-2.5 text-xs font-medium border bg-amberlight/15 border-amberlight/45 text-goldwarm';
+          }
           mailerFeedback.classList.remove('hidden');
-          fanMailerForm.reset();
         });
       }
 
