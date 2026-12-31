@@ -1790,121 +1790,46 @@
     <!-- Audio / Media Showcase Section -->
     <section id="audio" class="py-16 sm:py-24 border-b border-bone/10 bg-charcoal/40">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div class="lg:col-span-5 space-y-5">
-            <p class="text-xs sm:text-sm font-bold uppercase tracking-widest text-pane1">Setlist Groove Previewer</p>
-            <h2 class="font-retro text-3xl sm:text-4xl font-bold tracking-tight text-bone">Hear the Vibe Before You Book</h2>
-            <p class="text-base text-bone/75 leading-relaxed">
-              Audition three live-inspired R&amp;B groove sketches synthesized right in your browser with Tone.js—complete with warm basslines, electric piano chords, and a fun, danceable beat.
-            </p>
-            <div class="rounded-2xl bg-surface border border-bone/10 p-4 text-xs text-muted space-y-1">
-              <p class="font-semibold text-bone/90">Live Club Setlist Staples:</p>
-              <p>Neo-soul ballads, mid-tempo R&amp;B struts, and upbeat dancefloor jams tailored for Columbus venues and private celebrations.</p>
+        <div class="space-y-8">
+          <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div class="space-y-3 max-w-2xl">
+              <p class="text-xs sm:text-sm font-bold uppercase tracking-widest text-pane5">Live Video Showcase</p>
+              <h2 class="font-retro text-3xl sm:text-4xl font-bold tracking-tight text-bone">ChubbySlim Live Videos</h2>
+              <p class="text-base text-bone/75 leading-relaxed">
+                Watch live performance clips and stage footage right here—no need to leave the page. Signed-in band members can add or remove YouTube videos anytime.
+              </p>
             </div>
-
-            <div class="rounded-2xl bg-charcoal border border-pane5/40 overflow-hidden shadow-lg">
-              <div class="five-pane-bar h-1.5 w-full" aria-hidden="true"></div>
-              <div class="p-5 space-y-4">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="px-2.5 py-0.5 rounded-full bg-pane5/20 text-red-200 text-xs font-bold">YOUTUBE CHANNEL</span>
-                  <span class="text-xs font-semibold text-muted">@chubbyslim7045</span>
-                </div>
-                <div>
-                  <h3 class="text-lg font-extrabold text-bone">ChubbySlim Live Videos</h3>
-                  <p class="text-xs text-bone/75 mt-1">
-                    Watch live performance clips and stage footage on the official ChubbySlim YouTube channel, or add specific video links to your playlist shelf.
-                  </p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2.5">
-                  <a id="ytChannelLink" href="https://www.youtube.com/@chubbyslim7045/videos" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-pane5 text-bone font-bold text-xs sm:text-sm hover:bg-red-600 transition-colors">
-                    <span>Watch on YouTube</span>
-                  </a>
-                  <button id="toggleYtAddFormBtn" type="button" class="px-3.5 py-2.5 rounded-xl bg-surface border border-bone/15 text-xs font-semibold text-bone hover:border-amberlight hover:text-amberlight transition-colors">
-                    + Add Video Link
-                  </button>
-                </div>
-
-                <form id="addYtVideoForm" class="hidden pt-3 border-t border-bone/10 space-y-2.5">
-                  <div>
-                    <label for="ytVideoTitle" class="block text-[11px] font-semibold text-bone/80 mb-1">Video Title</label>
-                    <input id="ytVideoTitle" type="text" placeholder="ChubbySlim Live at The Walrus" class="w-full px-3 py-2 rounded-lg bg-surface border border-bone/15 text-xs text-bone focus:outline-none focus:border-amberlight" />
-                  </div>
-                  <div>
-                    <label for="ytVideoUrl" class="block text-[11px] font-semibold text-bone/80 mb-1">YouTube Watch / Share URL</label>
-                    <input id="ytVideoUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." class="w-full px-3 py-2 rounded-lg bg-surface border border-bone/15 text-xs text-bone focus:outline-none focus:border-amberlight" />
-                  </div>
-                  <button type="submit" class="w-full py-2 px-3 rounded-lg bg-amberlight text-stage font-bold text-xs hover:bg-goldwarm transition-colors">
-                    Save Video to Shelf
-                  </button>
-                  <p id="ytVideoFeedback" class="hidden text-[11px] font-medium text-goldwarm"></p>
-                </form>
-
-                <div id="ytVideoShelf" class="space-y-2 pt-2 border-t border-bone/10"></div>
-              </div>
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+              <a id="ytChannelLink" href="https://www.youtube.com/@chubbyslim7045/videos" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-pane5 text-bone font-bold text-xs sm:text-sm hover:bg-red-600 transition-colors">
+                <span>All Videos on @chubbyslim7045</span>
+              </a>
+              <button id="toggleYtAddFormBtn" type="button" class="px-4 py-2.5 rounded-xl bg-surface border border-bone/15 text-xs sm:text-sm font-semibold text-bone hover:border-amberlight hover:text-amberlight transition-colors">
+                + Add Video
+              </button>
             </div>
           </div>
 
-          <div class="lg:col-span-7 rounded-2xl bg-charcoal border border-bone/10 p-6 sm:p-8 space-y-6 shadow-2xl">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-bone/10 pb-5">
-              <div class="flex items-center gap-4">
-                <img data-band-art="Lips & Pill_007 Lite Blue Final.png" src="Lips & Pill_007 Lite Blue Final.png" alt="ChubbySlim Lips and Pill Groove Emblem" class="w-16 h-16 rounded-2xl object-contain bg-black border border-pane1/40 shrink-0" />
-                <div>
-                  <span id="nowPlayingBadge" class="inline-block px-2.5 py-0.5 rounded-full bg-bone/10 text-bone/75 text-xs font-bold mb-1.5">READY TO PLAY</span>
-                  <h3 id="currentTrackTitle" class="text-2xl font-extrabold text-bone">High Street Midnight</h3>
-                  <p id="currentTrackMeta" class="text-sm text-muted">Late-night Clintonville groove • 94 BPM</p>
-                </div>
+          <form id="addYtVideoForm" class="hidden rounded-2xl bg-charcoal border border-pane5/40 p-5 sm:p-6 space-y-3 max-w-2xl">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-goldwarm">Add Inline YouTube Video</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="ytVideoTitle" class="block text-[11px] font-semibold text-bone/80 mb-1">Video Title *</label>
+                <input id="ytVideoTitle" type="text" placeholder="ChubbySlim Live at The Walrus" class="w-full px-3 py-2 rounded-lg bg-surface border border-bone/15 text-xs sm:text-sm text-bone focus:outline-none focus:border-amberlight" />
               </div>
-
-              <div class="flex flex-wrap items-center gap-2 shrink-0">
-                <button id="toggleTrackEditorBtn" type="button" class="px-3.5 py-3 rounded-2xl bg-surface border border-bone/15 text-xs font-bold text-bone hover:border-amberlight hover:text-amberlight transition-colors">
-                  Manage Tracks
-                </button>
-                <button id="playGrooveBtn" type="button" class="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-amberlight text-stage font-extrabold text-sm hover:bg-goldwarm transition-colors shadow-lg shadow-amberlight/20 shrink-0">
-                  <span id="playBtnLabel">Play Preview</span>
-                </button>
+              <div>
+                <label for="ytVideoUrl" class="block text-[11px] font-semibold text-bone/80 mb-1">YouTube Watch / Share URL *</label>
+                <input id="ytVideoUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." class="w-full px-3 py-2 rounded-lg bg-surface border border-bone/15 text-xs sm:text-sm text-bone focus:outline-none focus:border-amberlight" />
               </div>
             </div>
-
-            <form id="trackEditorForm" class="hidden rounded-2xl bg-surface/90 border border-amberlight/35 p-4 sm:p-5 space-y-3">
-              <input id="editingTrackIdxInput" type="hidden" value="" />
-              <div class="flex items-center justify-between gap-2">
-                <h4 id="trackEditorHeading" class="text-xs font-bold uppercase tracking-wider text-goldwarm">Add New Groove Track</h4>
-                <button id="cancelTrackEditBtn" type="button" class="text-xs text-muted hover:text-bone">Cancel / Close</button>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label for="trackTitleInput" class="block text-[11px] font-semibold text-bone/80 mb-1">Track Title *</label>
-                  <input id="trackTitleInput" type="text" placeholder="Clintonville Stroll" class="w-full px-3 py-2 rounded-lg bg-charcoal border border-bone/15 text-xs sm:text-sm text-bone focus:outline-none focus:border-amberlight" />
-                </div>
-                <div>
-                  <label for="trackMetaInput" class="block text-[11px] font-semibold text-bone/80 mb-1">Vibe / Description</label>
-                  <input id="trackMetaInput" type="text" placeholder="A fun, danceable mix" class="w-full px-3 py-2 rounded-lg bg-charcoal border border-bone/15 text-xs sm:text-sm text-bone focus:outline-none focus:border-amberlight" />
-                </div>
-                <div>
-                  <label for="trackBpmInput" class="block text-[11px] font-semibold text-bone/80 mb-1">Tempo (BPM)</label>
-                  <input id="trackBpmInput" type="number" min="60" max="160" value="96" class="w-full px-3 py-2 rounded-lg bg-charcoal border border-bone/15 text-xs sm:text-sm text-bone focus:outline-none focus:border-amberlight" />
-                </div>
-              </div>
-              <div class="flex items-center justify-between gap-3">
-                <p id="trackEditorFeedback" class="text-xs text-amberlight hidden"></p>
-                <button id="saveTrackBtn" type="submit" class="ml-auto px-4 py-2 rounded-xl bg-amberlight text-stage font-bold text-xs sm:text-sm hover:bg-goldwarm transition-colors">
-                  Save Track
-                </button>
-              </div>
-            </form>
-
-            <div class="flex items-center gap-4">
-              <label for="volumeSlider" class="text-xs font-bold uppercase tracking-wider text-muted shrink-0">Volume</label>
-              <input id="volumeSlider" type="range" min="-24" max="0" value="-8" step="1" class="groove-slider w-full" />
-              <span id="volumeLabel" class="text-xs font-semibold text-bone/80 w-12 text-right shrink-0">-8 dB</span>
+            <div class="flex items-center justify-between gap-3 pt-1">
+              <p id="ytVideoFeedback" class="hidden text-xs font-medium text-goldwarm"></p>
+              <button type="submit" class="ml-auto py-2 px-5 rounded-xl bg-amberlight text-stage font-bold text-xs sm:text-sm hover:bg-goldwarm transition-colors">
+                Save Video
+              </button>
             </div>
+          </form>
 
-            <div class="space-y-2.5" id="trackList"></div>
-
-            <p id="audioStatusMessage" class="text-xs text-muted">
-              Click <span class="text-bone font-medium">Play Preview</span> to start the live browser synth groove.
-            </p>
-          </div>
+          <div id="ytVideoShelf" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
         </div>
 
         <div class="mt-12 rounded-2xl bg-charcoal border border-bone/10 overflow-hidden shadow-xl">
@@ -2447,41 +2372,82 @@
         }
       }
 
+      function getYouTubeEmbedUrl(rawUrl) {
+        if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return '';
+        try {
+          const parsed = new URL(rawUrl);
+          const host = parsed.hostname.replace(/^www\./, '').toLowerCase();
+          let videoId = '';
+          if (host === 'youtu.be') {
+            videoId = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+          } else if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+            if (parsed.pathname === '/watch') {
+              videoId = parsed.searchParams.get('v') || '';
+            } else if (parsed.pathname.startsWith('/embed/')) {
+              videoId = parsed.pathname.split('/embed/')[1].split('/')[0];
+            } else if (parsed.pathname.startsWith('/shorts/')) {
+              videoId = parsed.pathname.split('/shorts/')[1].split('/')[0];
+            } else if (parsed.pathname.startsWith('/live/')) {
+              videoId = parsed.pathname.split('/live/')[1].split('/')[0];
+            }
+          }
+          if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) return '';
+          return 'https://www.youtube.com/embed/' + encodeURIComponent(videoId) + '?rel=0';
+        } catch (err) {
+          return '';
+        }
+      }
+
       function renderYtVideoShelf() {
         if (!ytVideoShelf) return;
         const allowManageVideos = canEditShows();
         ytVideoShelf.innerHTML = '';
 
-        ytVideosData.forEach(function (video) {
-          if (!video || !/^https?:\/\//i.test(video.url || '')) return;
-          const row = document.createElement('div');
-          row.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface border border-pane5/30 hover:border-amberlight transition-colors text-xs';
+        const validVideos = ytVideosData.filter(function (v) {
+          return v && /^https?:\/\//i.test(v.url || '');
+        });
+
+        if (validVideos.length === 0) {
+          ytVideoShelf.innerHTML =
+            '<div class="md:col-span-2 rounded-2xl bg-charcoal border border-bone/10 p-6 sm:p-8 text-center space-y-2">' +
+              '<p class="text-sm font-bold text-bone">No inline videos added yet.</p>' +
+              '<p class="text-xs text-muted">Click <strong class="text-amberlight">+ Add Video</strong> (while signed in) and paste a YouTube link to embed it directly on this page, or browse the <a href="https://www.youtube.com/@chubbyslim7045/videos" target="_blank" rel="noopener noreferrer" class="text-pane1 font-semibold hover:underline">@chubbyslim7045 channel</a>.</p>' +
+            '</div>';
+          return;
+        }
+
+        validVideos.forEach(function (video) {
+          const embedUrl = getYouTubeEmbedUrl(video.url);
+          const card = document.createElement('article');
+          card.className = 'rounded-2xl bg-charcoal border border-pane5/35 overflow-hidden shadow-lg flex flex-col';
 
           let removeBtnHtml = '';
           if (allowManageVideos) {
             removeBtnHtml =
-              '<button type="button" data-remove-yt-id="' + escapeHtml(video.id) + '" aria-label="Remove video" class="px-2 py-1 rounded bg-charcoal text-muted hover:text-rose-300 font-bold shrink-0">×</button>';
+              '<button type="button" data-remove-yt-id="' + escapeHtml(video.id) + '" aria-label="Remove video" class="px-2.5 py-1 rounded-lg bg-surface border border-rose-500/40 text-rose-300 hover:bg-rose-600 hover:text-bone text-[11px] font-bold shrink-0">Remove</button>';
           }
 
-          row.innerHTML =
-            '<a href="' + escapeAttribute(video.url) + '" target="_blank" rel="noopener noreferrer" class="flex-1 min-w-0 flex items-center justify-between gap-2">' +
-              '<span class="font-semibold text-bone truncate">' + escapeHtml(video.title) + '</span>' +
-              '<span class="text-amberlight font-bold shrink-0">Watch →</span>' +
-            '</a>' +
-            removeBtnHtml;
+          const mediaHtml = embedUrl
+            ? '<div class="relative w-full aspect-video bg-stage">' +
+                '<iframe src="' + escapeAttribute(embedUrl) + '" title="' + escapeAttribute(video.title) + '" class="absolute inset-0 w-full h-full border-0" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>' +
+              '</div>'
+            : '<div class="p-6 bg-stage text-center space-y-2">' +
+                '<p class="text-xs text-muted">This link could not be embedded inline.</p>' +
+                '<a href="' + escapeAttribute(video.url) + '" target="_blank" rel="noopener noreferrer" class="inline-block px-3.5 py-2 rounded-xl bg-pane5 text-bone text-xs font-bold hover:bg-red-600 transition-colors">Open on YouTube →</a>' +
+              '</div>';
 
-          ytVideoShelf.appendChild(row);
+          card.innerHTML =
+            mediaHtml +
+            '<div class="p-4 flex items-center justify-between gap-3 border-t border-bone/10">' +
+              '<div class="min-w-0">' +
+                '<h3 class="font-bold text-bone text-sm sm:text-base truncate">' + escapeHtml(video.title) + '</h3>' +
+                '<a href="' + escapeAttribute(video.url) + '" target="_blank" rel="noopener noreferrer" class="text-[11px] font-semibold text-muted hover:text-amberlight">Open on YouTube ↗</a>' +
+              '</div>' +
+              removeBtnHtml +
+            '</div>';
+
+          ytVideoShelf.appendChild(card);
         });
-
-        const channelLink = document.createElement('a');
-        channelLink.href = 'https://www.youtube.com/@chubbyslim7045/videos';
-        channelLink.target = '_blank';
-        channelLink.rel = 'noopener noreferrer';
-        channelLink.className = 'flex items-center justify-between gap-2 p-2.5 rounded-xl bg-surface border border-bone/10 hover:border-pane5/60 transition-colors text-xs';
-        channelLink.innerHTML =
-          '<span class="font-semibold text-bone truncate">All Videos on @chubbyslim7045</span>' +
-          '<span class="text-pane1 font-bold shrink-0">Channel →</span>';
-        ytVideoShelf.appendChild(channelLink);
 
         if (allowManageVideos) {
           ytVideoShelf.querySelectorAll('[data-remove-yt-id]').forEach(function (btn) {
@@ -2495,7 +2461,7 @@
               removeVideoFromCloud(id);
               renderYtVideoShelf();
               if (ytVideoFeedback) {
-                ytVideoFeedback.textContent = 'Removed "' + removedTitle + '" from the YouTube shelf.';
+                ytVideoFeedback.textContent = 'Removed "' + removedTitle + '" from the video grid.';
                 ytVideoFeedback.classList.remove('hidden');
               }
             });
