@@ -250,13 +250,18 @@
         }
       },
       saveBooking: async function (bookingObj) {
-        if (!this.isReady() || !bookingObj || !bookingObj.id) return false;
+        if (!this.isReady() || !bookingObj || !bookingObj.id) {
+          return { ok: false, reason: 'cloud-not-ready' };
+        }
         try {
           await setDoc(bookingDocRef(bookingObj.id), bookingObj);
-          return true;
+          return { ok: true };
         } catch (err) {
           console.warn('Failed to save booking request:', err);
-          return false;
+          return {
+            ok: false,
+            reason: (err && err.code) ? err.code : (err && err.message ? err.message : 'write-failed')
+          };
         }
       }
     };
@@ -4146,11 +4151,10 @@
             'Event Type: ' + eventType + '\n\n' +
             'Details:\n' + details
           );
-          const mailtoUrl = 'mailto:' + bookingEmail + '?subject=' + mailtoSubject + '&body=' + mailtoBody;
-
-          const savedToCloud = (window.ChubbyCloud && window.ChubbyCloud.isReady())
+          const saveResult = (window.ChubbyCloud && window.ChubbyCloud.isReady())
             ? await window.ChubbyCloud.saveBooking(bookingRecord)
-            : false;
+            : { ok: false, reason: 'cloud-not-ready' };
+          const savedToCloud = Boolean(saveResult && saveResult.ok);
 
           if (submitBtn) {
             submitBtn.disabled = false;
@@ -4166,8 +4170,13 @@
             bookingFeedback.className = 'rounded-xl p-4 text-sm font-medium border bg-pane4/15 border-pane4/40 text-emerald-300';
             bookingForm.reset();
           } else {
+            const cloudConnected = Boolean(window.ChubbyCloud && window.ChubbyCloud.isReady());
+            const reasonCode = (saveResult && saveResult.reason) ? saveResult.reason : 'unknown';
+            const reasonText = cloudConnected
+              ? 'Firestore rejected the save (' + escapeHtml(reasonCode) + ') — '
+              : 'Cloud save was unavailable (' + escapeHtml(reasonCode) + ') — ';
             bookingFeedback.innerHTML =
-              'Cloud save was unavailable right now—<a href="' + escapeAttribute(mailtoUrl) +
+              reasonText + '<a href="' + escapeAttribute(mailtoUrl) +
               '" class="underline font-bold text-amberlight">click here to send your booking request via email</a> to ' +
               escapeHtml(bookingEmail) + '.';
             bookingFeedback.className = 'rounded-xl p-4 text-sm font-medium border bg-amberlight/15 border-amberlight/45 text-goldwarm';
