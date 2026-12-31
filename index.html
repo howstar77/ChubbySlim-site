@@ -43,6 +43,7 @@
     let currentUserId = null;
     let cloudReady = false;
     let authReady = false;
+    let cloudInitError = '';
 
     const listeners = {
       shows: [],
@@ -109,6 +110,9 @@
       },
       isAuthReady: function () {
         return Boolean(authReady && auth);
+      },
+      getInitError: function () {
+        return cloudInitError;
       },
       onAuthChange: function (fn) {
         listeners.auth.push(fn);
@@ -454,6 +458,7 @@
           function (err) { console.warn('Settings snapshot error:', err); }
         );
       } catch (err) {
+        cloudInitError = (err && err.code) ? err.code : (err && err.message ? err.message : 'init-failed');
         console.warn('Cloud initialization unavailable in offline/local mode:', err);
       }
     }
@@ -4138,7 +4143,12 @@
 
           const saveResult = (window.ChubbyCloud && window.ChubbyCloud.isReady())
             ? await window.ChubbyCloud.saveMailerSubscriber(subscriberRecord)
-            : { ok: false, reason: 'cloud-not-ready' };
+            : {
+                ok: false,
+                reason: (window.ChubbyCloud && window.ChubbyCloud.getInitError())
+                  ? 'init-error:' + window.ChubbyCloud.getInitError()
+                  : 'cloud-not-ready'
+              };
 
           if (submitBtn) {
             submitBtn.disabled = false;
@@ -4214,7 +4224,12 @@
           const mailtoUrl = 'mailto:' + encodeURIComponent(bookingEmail) + '?subject=' + mailtoSubject + '&body=' + mailtoBody;
           const saveResult = (window.ChubbyCloud && window.ChubbyCloud.isReady())
             ? await window.ChubbyCloud.saveBooking(bookingRecord)
-            : { ok: false, reason: 'cloud-not-ready' };
+            : {
+                ok: false,
+                reason: (window.ChubbyCloud && window.ChubbyCloud.getInitError())
+                  ? 'init-error:' + window.ChubbyCloud.getInitError()
+                  : 'cloud-not-ready'
+              };
           const savedToCloud = Boolean(saveResult && saveResult.ok);
 
           if (submitBtn) {
