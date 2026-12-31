@@ -4151,6 +4151,7 @@
             'Event Type: ' + eventType + '\n\n' +
             'Details:\n' + details
           );
+          const mailtoUrl = 'mailto:' + encodeURIComponent(bookingEmail) + '?subject=' + mailtoSubject + '&body=' + mailtoBody;
           const saveResult = (window.ChubbyCloud && window.ChubbyCloud.isReady())
             ? await window.ChubbyCloud.saveBooking(bookingRecord)
             : { ok: false, reason: 'cloud-not-ready' };
