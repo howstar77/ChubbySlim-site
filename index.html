@@ -386,7 +386,7 @@
         cloudInitStep = 'auth-listener-attached';
 
         onAuthStateChanged(auth, async function (firebaseUser) {
-          currentUserId = firebaseUser ? firebaseUser.uid : null;
+          currentUserId = firebaseUser ? firebaseUser.uid : 'guest-reader';
           if (!firebaseUser || firebaseUser.isAnonymous) {
             notify('auth', null);
             return;
